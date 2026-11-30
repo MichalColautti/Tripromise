@@ -1,0 +1,254 @@
+import { useState } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import Avatar from "../../components/Avatar";
+import PollCard from "../../components/PollCard";
+import ScreenHeader from "../../components/ScreenHeader";
+import SectionLabel from "../../components/SectionLabel";
+import TextLink from "../../components/TextLink";
+import { describeDates, describeDestination } from "../../components/TripCard";
+import TripCover from "../../components/TripCover";
+import TripInfoRow from "../../components/TripInfoRow";
+import { colors, fonts, spacing } from "../../constants/theme";
+import useAuth from "../../hooks/useAuth";
+import { useTrip } from "../../hooks/useTrips";
+import {
+  addPollOption,
+  castVote,
+  closePoll,
+  createCustomPoll,
+} from "../../services/tripService";
+import NewPollSheet from "./NewPollSheet";
+import SuggestOptionSheet from "./SuggestOptionSheet";
+
+const ROLE_LABELS = {
+  owner: "Organizer",
+  member: "Joined",
+  invited: "Invited",
+};
+
+export default function TripDetailsScreen({ navigation, route }) {
+  const { tripId } = route.params;
+  const { user } = useAuth();
+  const trip = useTrip(tripId);
+  const [suggestPollId, setSuggestPollId] = useState(null);
+  const [newPollOpen, setNewPollOpen] = useState(false);
+  const [busyPollId, setBusyPollId] = useState(null);
+  const [error, setError] = useState(null);
+
+  if (!trip) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <ScreenHeader title="Trip" onBack={() => navigation.goBack()} />
+        <Text style={styles.missing}>This trip is no longer available.</Text>
+      </SafeAreaView>
+    );
+  }
+
+  const isOwner = trip.ownerId === user.id;
+  const openPolls = trip.polls.filter((poll) => poll.status === "open");
+  const closedPolls = trip.polls.filter((poll) => poll.status === "closed");
+  const suggestPoll = trip.polls.find((poll) => poll.id === suggestPollId) ?? null;
+
+  const runPollAction = async (pollId, action) => {
+    setBusyPollId(pollId);
+    setError(null);
+    try {
+      await action();
+    } catch {
+      setError("Something went wrong. Please try again.");
+    } finally {
+      setBusyPollId(null);
+    }
+  };
+
+  const renderPoll = (poll) => (
+    <PollCard
+      key={poll.id}
+      poll={poll}
+      userId={user.id}
+      canClose={isOwner}
+      busy={busyPollId === poll.id}
+      onVote={(optionId) =>
+        runPollAction(poll.id, () => castVote(trip.id, poll.id, optionId, user.id))
+      }
+      onSuggest={() => setSuggestPollId(poll.id)}
+      onClose={() => runPollAction(poll.id, () => closePoll(trip.id, poll.id))}
+    />
+  );
+
+  return (
+    <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
+      <ScreenHeader title={trip.name} onBack={() => navigation.goBack()} />
+
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.hero}>
+          <TripCover cover={trip.cover} size={88} />
+          <Text style={styles.name}>{trip.name}</Text>
+          {trip.description ? <Text style={styles.description}>{trip.description}</Text> : null}
+        </View>
+
+        <View style={styles.card}>
+          <TripInfoRow
+            icon="location-outline"
+            label="Destination"
+            value={describeDestination(trip)}
+            muted={!trip.destination}
+          />
+          <TripInfoRow
+            icon="calendar-outline"
+            label="Dates"
+            value={describeDates(trip)}
+            muted={!trip.startDate}
+          />
+        </View>
+
+        <View style={styles.sectionHeader}>
+          <SectionLabel style={styles.flatLabel}>Votes</SectionLabel>
+          <TextLink title="+ New vote" onPress={() => setNewPollOpen(true)} />
+        </View>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {trip.polls.length === 0 ? (
+          <Text style={styles.emptyText}>
+            No votes yet. Start one to decide on dates, places to stay or anything else.
+          </Text>
+        ) : (
+          <View style={styles.polls}>
+            {openPolls.map(renderPoll)}
+            {closedPolls.map(renderPoll)}
+          </View>
+        )}
+
+        <View style={styles.sectionHeader}>
+          <SectionLabel style={styles.flatLabel}>People · {trip.members.length}</SectionLabel>
+          <TextLink
+            title="+ Invite friends"
+            onPress={() => navigation.navigate("InviteFriends", { tripId: trip.id })}
+          />
+        </View>
+        <View style={styles.card}>
+          {trip.members.map((member) => (
+            <View key={member.id} style={styles.member}>
+              <Avatar name={member.name} muted={member.role === "invited"} />
+              <Text numberOfLines={1} style={styles.memberName}>
+                {member.id === user.id ? `${member.name} (you)` : member.name}
+              </Text>
+              <Text
+                style={[styles.role, member.role === "invited" && styles.invitedRole]}
+              >
+                {ROLE_LABELS[member.role]}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+
+      {suggestPoll ? (
+        <SuggestOptionSheet
+          poll={suggestPoll}
+          onClose={() => setSuggestPollId(null)}
+          onSubmit={(value) => addPollOption(trip.id, suggestPoll.id, value)}
+        />
+      ) : null}
+      <NewPollSheet
+        visible={newPollOpen}
+        onClose={() => setNewPollOpen(false)}
+        onSubmit={(poll) => createCustomPoll(trip.id, user.id, poll)}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    paddingHorizontal: 24,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xxl,
+  },
+  missing: {
+    margin: 24,
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+    fontSize: 14,
+  },
+  hero: {
+    alignItems: "center",
+    marginBottom: spacing.lg,
+  },
+  name: {
+    marginTop: spacing.md,
+    textAlign: "center",
+    color: colors.text,
+    fontFamily: fonts.bold,
+    fontSize: 26,
+    letterSpacing: -0.5,
+  },
+  description: {
+    marginTop: spacing.sm,
+    textAlign: "center",
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  card: {
+    padding: 16,
+    gap: 14,
+    borderRadius: 17,
+    backgroundColor: colors.surface,
+    shadowColor: "#173D33",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.045,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  sectionHeader: {
+    marginTop: spacing.xl,
+    marginBottom: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  flatLabel: {
+    marginBottom: 0,
+  },
+  polls: {
+    gap: 12,
+  },
+  emptyText: {
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  error: {
+    marginBottom: 10,
+    color: colors.error,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+  },
+  member: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  memberName: {
+    flex: 1,
+    color: colors.text,
+    fontFamily: fonts.medium,
+    fontSize: 15,
+  },
+  role: {
+    color: colors.link,
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
+  },
+  invitedRole: {
+    color: colors.textMuted,
+  },
+});
