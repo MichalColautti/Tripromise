@@ -3,14 +3,19 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, fonts, radius, spacing } from '../constants/theme';
 
-export default function TextField({ label, error, style, ...inputProps }) {
+export default function TextField({ label, error, style, inputStyle, ...inputProps }) {
   const [focused, setFocused] = useState(false);
 
   return (
     <View style={[styles.container, style]}>
-      <Text style={styles.label}>{label}</Text>
+      {label ? <Text style={styles.label}>{label}</Text> : null}
       <TextInput
-        style={[styles.input, focused && styles.inputFocused, error && styles.inputError]}
+        style={[
+          styles.input,
+          focused && styles.inputFocused,
+          error && styles.inputError,
+          inputStyle,
+        ]}
         placeholderTextColor={colors.textMuted}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}

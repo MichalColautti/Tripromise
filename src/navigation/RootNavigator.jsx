@@ -7,6 +7,8 @@ import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
 import LoginScreen from "../screens/auth/LoginScreen";
 import RegisterScreen from "../screens/auth/RegisterScreen";
 import ResetLinkSentScreen from "../screens/auth/ResetLinkSentScreen";
+import InviteFriendsScreen from "../screens/trip/InviteFriendsScreen";
+import TripDetailsScreen from "../screens/trip/TripDetailsScreen";
 import MainTabNavigator from "./MainTabNavigator";
 
 const Stack = createNativeStackNavigator();
@@ -22,7 +24,15 @@ export default function RootNavigator() {
   return (
     <Stack.Navigator screenOptions={screenOptions}>
       {user ? (
-        <Stack.Screen name="Main" component={MainTabNavigator} />
+        <>
+          <Stack.Screen name="Main" component={MainTabNavigator} />
+          <Stack.Screen name="TripDetails" component={TripDetailsScreen} />
+          <Stack.Screen
+            name="InviteFriends"
+            component={InviteFriendsScreen}
+            options={{ presentation: "modal" }}
+          />
+        </>
       ) : (
         <>
           <Stack.Screen name="Login" component={LoginScreen} />
