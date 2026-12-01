@@ -56,27 +56,6 @@ function requestDocumentId(fromUid, toUid) {
   return `${fromUid}_${toUid}`;
 }
 
-export async function syncUserProfile(user) {
-  if (!user?.id) return;
-
-  const name =
-    user.name?.trim().slice(0, 80) || user.email?.split("@")[0] || "Traveler";
-  const profileRef = doc(db, USER_PROFILES, user.id);
-  const profileSnapshot = await getDoc(profileRef);
-  const profileData = {
-    uid: user.id,
-    name,
-    nameSearch: normalizeSearchText(name),
-    updatedAt: serverTimestamp(),
-  };
-
-  if (!profileSnapshot.exists()) {
-    profileData.createdAt = serverTimestamp();
-  }
-
-  await setDoc(profileRef, profileData, { merge: true });
-}
-
 async function getRelationshipStatus(currentUserId, targetUserId) {
   const outgoingRef = doc(
     db,
@@ -117,10 +96,7 @@ export async function searchUsers(currentUserId, searchTerm = "") {
 
   constraints.push(limit(10));
 
-  const peopleQuery = query(
-    collection(db, USER_PROFILES),
-    ...constraints,
-  );
+  const peopleQuery = query(collection(db, USER_PROFILES), ...constraints);
   const snapshot = await getDocs(peopleQuery);
   const profiles = snapshot.docs
     .filter((profileSnapshot) => profileSnapshot.id !== currentUserId)
@@ -260,8 +236,8 @@ export function subscribeFriends(userId, onChange, onError) {
   const unsubscribeOutgoing = onSnapshot(
     outgoingQuery,
     (snapshot) => {
-      outgoingIds = snapshot.docs.map((requestSnapshot) =>
-        requestSnapshot.data().toUid,
+      outgoingIds = snapshot.docs.map(
+        (requestSnapshot) => requestSnapshot.data().toUid,
       );
       outgoingLoaded = true;
       emitFriends().catch(onError);
@@ -271,8 +247,8 @@ export function subscribeFriends(userId, onChange, onError) {
   const unsubscribeIncoming = onSnapshot(
     incomingQuery,
     (snapshot) => {
-      incomingIds = snapshot.docs.map((requestSnapshot) =>
-        requestSnapshot.data().fromUid,
+      incomingIds = snapshot.docs.map(
+        (requestSnapshot) => requestSnapshot.data().fromUid,
       );
       incomingLoaded = true;
       emitFriends().catch(onError);
