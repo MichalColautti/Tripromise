@@ -1,24 +1,25 @@
-import { daysFromToday } from "../utils/dates";
 import { getInitials } from "../utils/text";
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  runTransaction,
+  setDoc,
+  where,
+} from "firebase/firestore";
+import { db } from "./firebase";
 
-const MOCK_DELAY_MS = 350;
+const tripsRef = collection(db, "trips");
 
-const trips = new Map();
-const listeners = new Set();
-const seededUserIds = new Set();
+// cache potrzebny, żeby getTrip() zostało synchroniczne jak w mocku
+const tripCache = new Map();
 let idCounter = 0;
-
-function wait() {
-  return new Promise((resolve) => setTimeout(resolve, MOCK_DELAY_MS));
-}
 
 function createId(prefix) {
   idCounter += 1;
-  return `${prefix}-${Date.now().toString(36)}-${idCounter}`;
-}
-
-function notify() {
-  listeners.forEach((listener) => listener());
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}-${idCounter}`;
 }
 
 function displayName(person) {
@@ -51,115 +52,118 @@ function createPoll({ type, question, allowMultiple, createdBy, options }) {
   };
 }
 
-function seedDemoTrip(user) {
-  if (seededUserIds.has(user.id)) {
-    return;
-  }
-  seededUserIds.add(user.id);
+// pola pomocnicze do zapytań i reguł; zawsze wyliczane z members
+function withMemberIndexes(trip) {
+  return {
+    ...trip,
+    memberIds: trip.members.map((m) => m.id),
+    activeMemberIds: trip.members.filter((m) => m.role !== "invited").map((m) => m.id),
+  };
+}
 
-  const sofia = { id: "demo-sofia", name: "Sofia Rossi" };
-  const lucas = { id: "demo-lucas", name: "Lucas Meyer" };
-  const maya = { id: "demo-maya", name: "Maya Chen" };
-  const id = createId("trip");
+// Firestore nie przyjmuje undefined
+function clean(data) {
+  return JSON.parse(JSON.stringify(data));
+}
 
-  trips.set(id, {
-    id,
-    name: "Lisbon Weekend",
-    description: "Tiles, pastéis de nata and sunset walks by the river.",
-    cover: { color: "#E07A3F", icon: "sunny" },
-    ownerId: sofia.id,
-    destination: "Lisbon, Portugal",
-    startDate: null,
-    endDate: null,
-    members: [
-      toMember(sofia, "owner"),
-      toMember(user, "member"),
-      toMember(lucas, "member"),
-      toMember(maya, "invited"),
-    ],
-    polls: [
-      createPoll({
-        type: "dates",
-        question: "When should we go?",
-        allowMultiple: true,
-        createdBy: sofia.id,
-        options: [
-          dateOption(
-            { startDate: daysFromToday(30), endDate: daysFromToday(33) },
-            [sofia.id, lucas.id],
-          ),
-          dateOption(
-            { startDate: daysFromToday(44), endDate: daysFromToday(47) },
-            [sofia.id],
-          ),
-          dateOption(
-            { startDate: daysFromToday(58), endDate: daysFromToday(60) },
-            [lucas.id],
-          ),
-        ],
-      }),
-      createPoll({
-        type: "custom",
-        question: "Where should we stay?",
-        allowMultiple: false,
-        createdBy: lucas.id,
-        options: [
-          textOption("Apartment in Alfama", [lucas.id]),
-          textOption("Hostel near Bairro Alto"),
-          textOption("Hotel by the river", [sofia.id]),
-        ],
-      }),
-    ],
-    createdAt: Date.now() - 86400000,
+function fromSnap(snap) {
+  return { id: snap.id, ...snap.data() };
+}
+
+function cacheAll(trips) {
+  trips.forEach((trip) => tripCache.set(trip.id, trip));
+}
+
+// atomowa zmiana wycieczki: bezpieczne przy równoczesnych głosach
+async function mutateTrip(tripId, update) {
+  const ref = doc(db, "trips", tripId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) {
+      throw new Error("Trip not found.");
+    }
+    const { id, ...next } = withMemberIndexes(update(fromSnap(snap)));
+    tx.set(ref, clean(next));
   });
 }
 
-function getTripsForUser(userId) {
-  return [...trips.values()]
-    .filter((trip) =>
-      trip.members.some((member) => member.id === userId && member.role !== "invited"),
-    )
-    .sort((a, b) => b.createdAt - a.createdAt);
-}
-
-function updateTrip(tripId, update) {
-  const trip = trips.get(tripId);
-  if (!trip) {
-    throw new Error("Trip not found.");
-  }
-  trips.set(tripId, update(trip));
-  notify();
-}
-
-function updatePoll(tripId, pollId, update) {
-  updateTrip(tripId, (trip) => ({
+function mutatePoll(tripId, pollId, update) {
+  return mutateTrip(tripId, (trip) => ({
     ...trip,
     polls: trip.polls.map((poll) => (poll.id === pollId ? update(poll) : poll)),
   }));
 }
 
-export function subscribeTrips(user, onChange) {
-  seedDemoTrip(user);
-  const emit = () => onChange(getTripsForUser(user.id));
-  listeners.add(emit);
-  emit();
-  return () => listeners.delete(emit);
+/* ---------- odczyt ---------- */
+
+export function subscribeTrips(user, onChange, onError) {
+  const q = query(tripsRef, where("memberIds", "array-contains", user.id));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const trips = snap.docs
+        .map(fromSnap)
+        .filter((trip) => trip.activeMemberIds.includes(user.id))
+        .sort((a, b) => b.createdAt - a.createdAt);
+      cacheAll(trips);
+      onChange(trips);
+    },
+    onError,
+  );
+}
+
+// zaproszenia: wycieczki, w których user ma rolę "invited"
+export function subscribeInvitations(user, onChange, onError) {
+  const q = query(tripsRef, where("memberIds", "array-contains", user.id));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const invites = snap.docs
+        .map(fromSnap)
+        .filter((trip) =>
+          trip.members.some((m) => m.id === user.id && m.role === "invited"),
+        );
+      cacheAll(invites);
+      onChange(invites);
+    },
+    onError,
+  );
 }
 
 export function getTrip(tripId) {
-  return trips.get(tripId) ?? null;
+  return tripCache.get(tripId) ?? null;
 }
 
-export function subscribeTrip(tripId, onChange) {
-  const emit = () => onChange(trips.get(tripId) ?? null);
-  listeners.add(emit);
-  emit();
-  return () => listeners.delete(emit);
+export async function fetchTrip(tripId) {
+  const snap = await getDoc(doc(db, "trips", tripId));
+  if (!snap.exists()) {
+    return null;
+  }
+  const trip = fromSnap(snap);
+  tripCache.set(trip.id, trip);
+  return trip;
 }
+
+export function subscribeTrip(tripId, onChange, onError) {
+  return onSnapshot(
+    doc(db, "trips", tripId),
+    (snap) => {
+      if (!snap.exists()) {
+        tripCache.delete(tripId);
+        onChange(null);
+        return;
+      }
+      const trip = fromSnap(snap);
+      tripCache.set(trip.id, trip);
+      onChange(trip);
+    },
+    onError,
+  );
+}
+
+/* ---------- zapis ---------- */
 
 export async function createTrip(user, draft, invitedFriends) {
-  await wait();
-
   const polls = [];
   if (draft.destinationMode === "vote") {
     polls.push(
@@ -184,8 +188,9 @@ export async function createTrip(user, draft, invitedFriends) {
     );
   }
 
-  const trip = {
-    id: createId("trip"),
+  const ref = doc(tripsRef); // id generowane lokalnie
+  const trip = withMemberIndexes({
+    id: ref.id,
     name: draft.name.trim(),
     description: draft.description.trim(),
     cover: draft.cover,
@@ -199,26 +204,42 @@ export async function createTrip(user, draft, invitedFriends) {
     ],
     polls,
     createdAt: Date.now(),
-  };
+  });
 
-  trips.set(trip.id, trip);
-  notify();
+  const { id, ...data } = trip;
+  await setDoc(ref, clean(data));
+  tripCache.set(trip.id, trip);
   return trip;
 }
 
 export async function inviteFriends(tripId, friends) {
-  await wait();
-  updateTrip(tripId, (trip) => {
-    const memberIds = new Set(trip.members.map((member) => member.id));
+  await mutateTrip(tripId, (trip) => {
+    const existing = new Set(trip.members.map((m) => m.id));
     const newMembers = friends
-      .filter((friend) => !memberIds.has(friend.id))
+      .filter((friend) => !existing.has(friend.id))
       .map((friend) => toMember(friend, "invited"));
     return { ...trip, members: [...trip.members, ...newMembers] };
   });
 }
 
+export async function acceptInvitation(tripId, userId) {
+  await mutateTrip(tripId, (trip) => ({
+    ...trip,
+    members: trip.members.map((m) =>
+      m.id === userId && m.role === "invited" ? { ...m, role: "member" } : m,
+    ),
+  }));
+}
+
+export async function declineInvitation(tripId, userId) {
+  await mutateTrip(tripId, (trip) => ({
+    ...trip,
+    members: trip.members.filter((m) => !(m.id === userId && m.role === "invited")),
+  }));
+}
+
 export async function castVote(tripId, pollId, optionId, userId) {
-  updatePoll(tripId, pollId, (poll) => {
+  await mutatePoll(tripId, pollId, (poll) => {
     if (poll.status !== "open") {
       return poll;
     }
@@ -244,8 +265,7 @@ export async function castVote(tripId, pollId, optionId, userId) {
 }
 
 export async function addPollOption(tripId, pollId, value) {
-  await wait();
-  updatePoll(tripId, pollId, (poll) => ({
+  await mutatePoll(tripId, pollId, (poll) => ({
     ...poll,
     options: [
       ...poll.options,
@@ -255,8 +275,7 @@ export async function addPollOption(tripId, pollId, value) {
 }
 
 export async function createCustomPoll(tripId, userId, { question, options, allowMultiple }) {
-  await wait();
-  updateTrip(tripId, (trip) => ({
+  await mutateTrip(tripId, (trip) => ({
     ...trip,
     polls: [
       ...trip.polls,
@@ -280,8 +299,7 @@ export function getLeadingOption(poll) {
 }
 
 export async function closePoll(tripId, pollId) {
-  await wait();
-  updateTrip(tripId, (trip) => {
+  await mutateTrip(tripId, (trip) => {
     const poll = trip.polls.find((item) => item.id === pollId);
     const winner = poll ? getLeadingOption(poll) : null;
     if (!winner) {
