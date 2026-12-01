@@ -1,6 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 import { colors, fonts } from "../constants/theme";
 import Avatar from "./Avatar";
@@ -53,6 +60,12 @@ export default function FriendPicker({
         {visibleFriends.map((friend) => {
           const locked = lockedIds.includes(friend.id);
           const selected = locked || selectedIds.includes(friend.id);
+
+          const location =
+            [friend.location?.city, friend.location?.country]
+              .filter(Boolean)
+              .join(", ") || "Location not specified";
+
           return (
             <Pressable
               key={friend.id}
@@ -60,7 +73,11 @@ export default function FriendPicker({
               accessibilityState={{ checked: selected, disabled: locked }}
               disabled={locked}
               onPress={() => onToggle(friend.id)}
-              style={[styles.row, selected && styles.selectedRow, locked && styles.lockedRow]}
+              style={[
+                styles.row,
+                selected && styles.selectedRow,
+                locked && styles.lockedRow,
+              ]}
             >
               <Avatar name={friend.name} />
               <View style={styles.info}>
@@ -68,7 +85,7 @@ export default function FriendPicker({
                   {friend.name}
                 </Text>
                 <Text numberOfLines={1} style={styles.detail}>
-                  {locked ? "Already in this trip" : friend.location}
+                  {locked ? "Already in this trip" : location}
                 </Text>
               </View>
               <Ionicons
@@ -79,6 +96,7 @@ export default function FriendPicker({
             </Pressable>
           );
         })}
+
         {visibleFriends.length === 0 ? (
           <Text style={styles.empty}>No friends match "{search.trim()}".</Text>
         ) : null}

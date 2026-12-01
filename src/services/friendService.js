@@ -48,7 +48,11 @@ function profileFromSnapshot(snapshot) {
     initials: getInitials(name),
     name,
     location: data.location || "Tripromise member",
-    detail: data.location ? `Based in ${data.location}` : "On Tripromise",
+    detail: data.location
+      ? `Based in ${[data.location.city, data.location.country]
+          .filter(Boolean)
+          .join(", ")}`
+      : "On Tripromise",
   };
 }
 

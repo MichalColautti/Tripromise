@@ -76,31 +76,37 @@ export function subscribeToUserReviews(uid, callback, onError) {
 export async function syncUserProfile(user) {
   if (!user?.id) return;
 
-  const name =
-    user.name?.trim().slice(0, 80) || user.email?.split("@")[0] || "Traveler";
   const profileRef = doc(db, USER_PROFILES, user.id);
+
   const profileSnapshot = await getDoc(profileRef);
+
+  if (profileSnapshot.exists()) {
+    return;
+  }
+
+  const name =
+    user.name?.trim().slice(0, 80) ||
+    user.email?.split("@")[0]?.slice(0, 80) ||
+    "Traveler";
+
   const profileData = {
     uid: user.id,
-    email: user.email,
+    email: user.email || "",
     name,
     nameSearch: normalizeSearchText(name),
+    bio: "",
+    location: {
+      city: "",
+      country: "",
+    },
+    photoURL: null,
+    countries: [],
+    tripsCount: 0,
+    createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
 
-  if (!profileSnapshot.exists()) {
-    profileData.createdAt = serverTimestamp();
-    profileData.bio = "";
-    profileData.location = {
-      country: "",
-      city: "",
-    };
-    profileData.photoURL = null;
-    profileData.countries = [];
-    profileData.tripsCount = 0;
-  }
-
-  await setDoc(profileRef, profileData, { merge: true });
+  await setDoc(profileRef, profileData);
 }
 
 function normalizeSearchText(value) {
