@@ -9,7 +9,11 @@ import {
   orderBy,
   onSnapshot,
   serverTimestamp,
+  updateDoc,
 } from "firebase/firestore";
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import * as FileSystem from "expo-file-system/legacy";
+import { Platform } from "react-native";
 
 const USER_PROFILES = "userProfiles";
 const REVIEWS = "reviews";
@@ -87,7 +91,10 @@ export async function syncUserProfile(user) {
   if (!profileSnapshot.exists()) {
     profileData.createdAt = serverTimestamp();
     profileData.bio = "";
-    profileData.location = "";
+    profileData.location = {
+      country: "",
+      city: "",
+    };
     profileData.photoURL = null;
     profileData.countries = [];
     profileData.tripsCount = 0;
@@ -102,4 +109,64 @@ function normalizeSearchText(value) {
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
     .toLowerCase();
+}
+
+export async function uploadProfilePhoto(uid, imageUri) {
+  const cloudName = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const uploadPreset = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+  const url = `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`;
+  const folder = `tripromise/profiles/${uid}`;
+
+  // WEB: standardowy FormData + Blob
+  if (Platform.OS === "web") {
+    const blob = await (await fetch(imageUri)).blob();
+
+    const formData = new FormData();
+    formData.append("file", blob, "avatar.jpg");
+    formData.append("upload_preset", uploadPreset);
+    formData.append("folder", folder);
+
+    const response = await fetch(url, { method: "POST", body: formData });
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error?.message || "Photo upload failed");
+    }
+    return result.secure_url;
+  }
+
+  // ANDROID / iOS: natywny upload
+  const result = await FileSystem.uploadAsync(url, imageUri, {
+    httpMethod: "POST",
+    uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+    fieldName: "file",
+    mimeType: "image/jpeg",
+    parameters: {
+      upload_preset: uploadPreset,
+      folder,
+    },
+  });
+
+  const data = JSON.parse(result.body);
+
+  if (result.status < 200 || result.status >= 300) {
+    throw new Error(data.error?.message || "Photo upload failed");
+  }
+  return data.secure_url;
+}
+
+export async function updateUserProfile(uid, profileData) {
+  const profileRef = doc(db, USER_PROFILES, uid);
+
+  await updateDoc(profileRef, {
+    name: profileData.name,
+    nameSearch: normalizeSearchText(profileData.name),
+    bio: profileData.bio,
+    location: {
+      city: profileData.city,
+      country: profileData.country,
+    },
+    photoURL: profileData.photoURL,
+    updatedAt: serverTimestamp(),
+  });
 }

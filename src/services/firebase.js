@@ -1,8 +1,13 @@
-import { Platform } from 'react-native';
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { initializeAuth, getAuth, getReactNativePersistence } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
-import ReactNativeAsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from "react-native";
+import { initializeApp, getApps, getApp } from "firebase/app";
+import {
+  initializeAuth,
+  getAuth,
+  getReactNativePersistence,
+} from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
+
+import ReactNativeAsyncStorage from "@react-native-async-storage/async-storage";
 
 const firebaseConfig = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
@@ -17,7 +22,7 @@ const isNew = getApps().length === 0;
 const app = isNew ? initializeApp(firebaseConfig) : getApp();
 
 export const auth =
-  Platform.OS === 'web' || !isNew
+  Platform.OS === "web" || !isNew
     ? getAuth(app)
     : initializeAuth(app, {
         persistence: getReactNativePersistence(ReactNativeAsyncStorage),
