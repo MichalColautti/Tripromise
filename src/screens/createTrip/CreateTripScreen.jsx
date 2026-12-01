@@ -106,8 +106,13 @@ export default function CreateTripScreen({ navigation }) {
       setStepIndex(0);
       navigation.navigate("Trips");
       navigation.navigate("TripDetails", { tripId: trip.id });
-    } catch {
-      setCreateError("We couldn't create your trip. Please try again.");
+    } catch (error) {
+      console.warn("createTrip failed:", error?.code, error?.message);
+      setCreateError(
+        error?.code === "permission-denied"
+          ? "No permission to save the trip. Check the Firestore rules."
+          : "We couldn't create your trip. Please try again.",
+      );
     } finally {
       setCreating(false);
     }
