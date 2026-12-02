@@ -16,7 +16,6 @@ import {
   respondToFriendRequest as updateFriendRequest,
   searchUsers,
   sendFriendRequest as createFriendRequest,
-  syncUserProfile,
   subscribeFriends,
   subscribeIncomingFriendRequests,
 } from "../services/friendService";
@@ -298,50 +297,41 @@ export default function ChatsScreen({ navigation }) {
   }, [navigation]);
 
   useEffect(() => {
-    if (!user?.id) return undefined;
+    if (!user?.id) {
+      setFriendRequests([]);
+      setFriends([]);
+      setFriendRequestsLoaded(false);
+      return undefined;
+    }
 
-    let isActive = true;
-    let unsubscribeRequests = () => {};
-    let unsubscribeFriends = () => {};
+    setFriendRequestsLoaded(false);
+    setRelationshipError("");
 
-    const handleRelationshipError = () => {
+    const handleRelationshipError = (error) => {
+      console.error("Failed to load friend data:", error);
       setRelationshipError("We couldn’t load friend data. Please try again.");
       setFriendRequestsLoaded(true);
     };
 
-    const startSubscriptions = async () => {
-      try {
-        await syncUserProfile(user);
-        if (!isActive) return;
-
-        setFriendRequestsLoaded(false);
-        setRelationshipError("");
-        unsubscribeRequests = subscribeIncomingFriendRequests(
-          user.id,
-          (requests) => {
-            setFriendRequests(requests);
-            setFriendRequestsLoaded(true);
-          },
-          handleRelationshipError,
-        );
-        unsubscribeFriends = subscribeFriends(
-          user.id,
-          setFriends,
-          handleRelationshipError,
-        );
-      } catch {
-        handleRelationshipError();
-      }
-    };
-
-    startSubscriptions();
+    const unsubscribeRequests = subscribeIncomingFriendRequests(
+      user.id,
+      (requests) => {
+        setFriendRequests(requests);
+        setFriendRequestsLoaded(true);
+      },
+      handleRelationshipError,
+    );
+    const unsubscribeFriends = subscribeFriends(
+      user.id,
+      setFriends,
+      handleRelationshipError,
+    );
 
     return () => {
-      isActive = false;
       unsubscribeRequests();
       unsubscribeFriends();
     };
-  }, [user]);
+  }, [user?.id]);
 
   useEffect(() => {
     if (currentView !== "addFriends" || !user?.id) return undefined;

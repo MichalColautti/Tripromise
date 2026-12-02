@@ -42,13 +42,20 @@ function getInitials(name) {
 function profileFromSnapshot(snapshot) {
   const data = snapshot.data();
   const name = data.name || "Tripromise traveler";
+  const location =
+    typeof data.location === "string"
+      ? data.location.trim()
+      : [data.location?.city, data.location?.country]
+          .filter((part) => typeof part === "string" && part.trim())
+          .map((part) => part.trim())
+          .join(", ");
 
   return {
     id: snapshot.id,
     initials: getInitials(name),
     name,
-    location: data.location || "Tripromise member",
-    detail: data.location ? `Based in ${data.location}` : "On Tripromise",
+    location: location || "Tripromise member",
+    detail: location ? `Based in ${location}` : "On Tripromise",
   };
 }
 
