@@ -1,22 +1,44 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { colors, fonts, radius } from "../constants/theme";
 import useAuth from "../hooks/useAuth";
 
 export default function AccountMenu() {
   const { logOut } = useAuth();
-  const insets = useSafeAreaInsets();
+  const triggerRef = useRef(null);
   const [dialog, setDialog] = useState(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [menuTop, setMenuTop] = useState(48);
+
+  const openMenu = () => {
+    if (Platform.OS === "android") {
+      setMenuTop(82);
+      setDialog("menu");
+      return;
+    }
+
+    const trigger = triggerRef.current;
+
+    if (!trigger?.measureInWindow) {
+      setMenuTop(48);
+      setDialog("menu");
+      return;
+    }
+
+    trigger.measureInWindow((_x, y, _width, height) => {
+      setMenuTop(Math.round(y + height + 4));
+      setDialog("menu");
+    });
+  };
 
   const confirmLogOut = async () => {
     setSigningOut(true);
@@ -46,7 +68,8 @@ export default function AccountMenu() {
         accessibilityLabel="Open account menu"
         accessibilityHint="Opens account options"
         hitSlop={8}
-        onPress={() => setDialog("menu")}
+        onPress={openMenu}
+        ref={triggerRef}
         style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}
       >
         <Ionicons name="ellipsis-vertical" size={22} color={colors.text} />
@@ -55,6 +78,7 @@ export default function AccountMenu() {
       <Modal
         animationType="fade"
         onRequestClose={() => setDialog(null)}
+        statusBarTranslucent
         transparent
         visible={dialog !== null}
       >
@@ -66,7 +90,7 @@ export default function AccountMenu() {
           />
 
           {dialog === "menu" ? (
-            <View style={[styles.menu, { top: insets.top + 52 }]}>
+            <View style={[styles.menu, { top: menuTop }]}>
               {menuItems.map((item) => (
                 <Pressable
                   key={item.key}
@@ -86,9 +110,9 @@ export default function AccountMenu() {
 
           {dialog === "confirm" ? (
             <View style={styles.confirmation}>
-              <Text style={styles.title}>Wylogować się?</Text>
+              <Text style={styles.title}>Log out?</Text>
               <Text style={styles.message}>
-                Czy na pewno chcesz się wylogować?
+                Are you sure you want to log out?
               </Text>
               <View style={styles.actions}>
                 <Pressable
@@ -101,7 +125,7 @@ export default function AccountMenu() {
                     pressed && styles.actionPressed,
                   ]}
                 >
-                  <Text style={styles.cancelLabel}>Nie</Text>
+                  <Text style={styles.cancelLabel}>No</Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -114,7 +138,7 @@ export default function AccountMenu() {
                   ]}
                 >
                   <Text style={styles.confirmLabel}>
-                    {signingOut ? "..." : "Tak"}
+                    {signingOut ? "..." : "Yes"}
                   </Text>
                 </Pressable>
               </View>
@@ -123,8 +147,8 @@ export default function AccountMenu() {
 
           {dialog === "error" ? (
             <View style={styles.confirmation}>
-              <Text style={styles.title}>Nie udało się wylogować</Text>
-              <Text style={styles.message}>Spróbuj ponownie.</Text>
+              <Text style={styles.title}>Could not log out</Text>
+              <Text style={styles.message}>Please try again.</Text>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setDialog(null)}
@@ -158,7 +182,7 @@ const styles = StyleSheet.create({
   },
   menu: {
     position: "absolute",
-    right: 16,
+    right: 0,
     minWidth: 168,
     paddingVertical: 6,
     borderRadius: radius.md,
