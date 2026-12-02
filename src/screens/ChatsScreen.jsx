@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import BrandHeader from "../components/BrandHeader";
 import { colors, fonts } from "../constants/theme";
 import useAuth from "../hooks/useAuth";
 import {
@@ -395,9 +396,11 @@ export default function ChatsScreen({ navigation }) {
       edges={currentView === "chats" ? ["top"] : ["top", "bottom"]}
       style={styles.safeArea}
     >
-      <View style={styles.brandHeader}>
-        <Text style={styles.brand}>Tripromise</Text>
-      </View>
+      <BrandHeader
+        showMenu={
+          currentView !== "friendRequests" && currentView !== "addFriends"
+        }
+      />
 
       {currentView === "addFriends" ? (
         <>
@@ -656,17 +659,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
-  },
-  brandHeader: {
-    alignItems: "center",
-    justifyContent: "center",
-    height: 42,
-  },
-  brand: {
-    color: colors.text,
-    fontFamily: fonts.semiBold,
-    fontSize: 24,
-    letterSpacing: -0.4,
   },
   addFriendsHeader: {
     height: 42,
