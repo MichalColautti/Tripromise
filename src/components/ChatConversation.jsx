@@ -1,0 +1,444 @@
+import { useRef, useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import {
+  Animated,
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import Avatar from "./Avatar";
+import { colors, fonts } from "../constants/theme";
+
+function ChatMenu({ chat, isMuted, onMute, onClose, onBack }) {
+  const isGroup = chat.kind === "trip";
+  const actions = isGroup
+    ? [
+        { label: "Trip details", icon: "map-outline", action: "details" },
+        { label: "Participants", icon: "people-outline", action: "participants" },
+        {
+          label: isMuted ? "Unmute notifications" : "Mute notifications",
+          icon: isMuted ? "notifications-outline" : "notifications-off-outline",
+          action: "mute",
+        },
+        { label: "Leave chat", icon: "exit-outline", action: "leave", destructive: true },
+      ]
+    : [
+        { label: "View profile", icon: "person-circle-outline", action: "profile" },
+        {
+          label: isMuted ? "Unmute notifications" : "Mute notifications",
+          icon: isMuted ? "notifications-outline" : "notifications-off-outline",
+          action: "mute",
+        },
+        { label: "Block user", icon: "ban-outline", action: "block", destructive: true },
+        { label: "Report user", icon: "flag-outline", action: "report", destructive: true },
+      ];
+
+  const runAction = (action) => {
+    onClose();
+    if (action === "mute") {
+      onMute();
+      return;
+    }
+    if (action === "details") {
+      Alert.alert(chat.name, chat.details || "Trip details will appear here.");
+      return;
+    }
+    if (action === "participants") {
+      Alert.alert(
+        "Participants",
+        (chat.participantNames || []).join("\n") || "No participants yet.",
+      );
+      return;
+    }
+    if (action === "profile") {
+      Alert.alert(chat.name, "Friend profile");
+      return;
+    }
+    if (action === "leave") {
+      Alert.alert(
+        "Leave chat?",
+        `You’ll leave ${chat.name}.`,
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Leave chat", style: "destructive", onPress: onBack },
+        ],
+      );
+      return;
+    }
+    const title = action === "block" ? `Block ${chat.name}?` : `Report ${chat.name}?`;
+    Alert.alert(
+      title,
+      "This action is a demo and won’t be sent.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: action === "block" ? "Block" : "Report", style: "destructive" },
+      ],
+    );
+  };
+
+  return (
+    <>
+      <Pressable
+        accessibilityLabel="Close chat menu"
+        onPress={onClose}
+        style={styles.menuDismiss}
+      />
+      <View accessibilityLabel="Chat options" style={styles.menu}>
+        {actions.map((item) => (
+          <Pressable
+            key={item.action}
+            accessibilityRole="button"
+            onPress={() => runAction(item.action)}
+            style={({ pressed }) => [
+              styles.menuItem,
+              pressed && styles.menuItemPressed,
+            ]}
+          >
+            <Ionicons
+              name={item.icon}
+              size={19}
+              color={item.destructive ? colors.error : colors.textMuted}
+            />
+            <Text
+              style={[styles.menuLabel, item.destructive && styles.destructiveLabel]}
+            >
+              {item.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    </>
+  );
+}
+
+function Message({ message, kind }) {
+  const mine = Boolean(message.mine);
+  return (
+    <View
+      style={[styles.messageRow, mine ? styles.messageRowMine : styles.messageRowOther]}
+    >
+      {!mine && kind === "trip" ? <Avatar name={message.sender} size={30} /> : null}
+      <View style={[styles.messageColumn, mine ? styles.mineColumn : styles.otherColumn]}>
+        {!mine && kind === "trip" ? <Text style={styles.senderName}>{message.sender}</Text> : null}
+        <View style={[styles.bubble, mine ? styles.ownBubble : styles.incomingBubble]}>
+          <Text style={[styles.messageText, mine && styles.ownMessageText]}>{message.text}</Text>
+        </View>
+        <Text style={[styles.messageTime, mine && styles.ownMessageTime]}>{message.time}</Text>
+      </View>
+    </View>
+  );
+}
+
+export default function ChatConversation({ chat, onBack }) {
+  const [messages, setMessages] = useState(chat.messages || []);
+  const [draft, setDraft] = useState("");
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [optionsPulse] = useState(() => new Animated.Value(1));
+  const listRef = useRef(null);
+  const isGroup = chat.kind === "trip";
+  const optionsPulseOpacity = optionsPulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.75, 0],
+  });
+  const optionsPulseScale = optionsPulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.92, 1.28],
+  });
+
+  const toggleMenu = () => {
+    setMenuVisible((visible) => !visible);
+    optionsPulse.stopAnimation();
+    optionsPulse.setValue(0);
+    Animated.timing(optionsPulse, {
+      toValue: 1,
+      duration: 1000,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const sendMessage = () => {
+    const text = draft.trim();
+    if (!text) return;
+    const time = new Intl.DateTimeFormat(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(new Date());
+    setMessages((current) => [...current, { id: `${Date.now()}`, text, time, mine: true }]);
+    setDraft("");
+  };
+
+  const insertEmoji = () => setDraft((current) => `${current}${current ? " " : ""}😊`);
+
+  return (
+    <SafeAreaView edges={["bottom"]} style={styles.safeArea}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.keyboardView}
+      >
+        <View style={styles.header}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back to chats"
+            onPress={onBack}
+            style={styles.headerIconButton}
+          >
+            <Ionicons name="chevron-back" size={23} color={colors.text} />
+          </Pressable>
+          {isGroup ? (
+            <View style={styles.groupAvatar}>
+              <Ionicons name="people-outline" size={22} color={colors.link} />
+            </View>
+          ) : (
+            <Avatar name={chat.name} size={42} />
+          )}
+          <View style={styles.headerText}>
+            <Text numberOfLines={1} style={styles.headerName}>
+              {chat.name}
+            </Text>
+            <Text style={styles.headerSubtitle}>
+              {isGroup ? `${chat.participantCount} participants` : "Tripromise friend"}
+              {isMuted ? " · Muted" : ""}
+            </Text>
+          </View>
+          <View style={styles.optionsButtonWrap}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Chat options"
+              accessibilityState={{ expanded: menuVisible }}
+              onPress={toggleMenu}
+              style={styles.headerIconButton}
+            >
+              <Ionicons name="ellipsis-vertical" size={21} color={colors.text} />
+            </Pressable>
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.optionsPulseRing,
+                {
+                  opacity: optionsPulseOpacity,
+                  transform: [{ scale: optionsPulseScale }],
+                },
+              ]}
+            />
+          </View>
+        </View>
+
+        <View style={styles.conversationBody}>
+          <View style={styles.dayPill}>
+            <Text style={styles.dayText}>Recent messages</Text>
+          </View>
+          <FlatList
+            ref={listRef}
+            data={messages}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => <Message message={item} kind={chat.kind} />}
+            contentContainerStyle={styles.messageList}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+          />
+        </View>
+
+        <View style={styles.composer}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add emoji"
+            onPress={insertEmoji}
+            style={styles.emojiButton}
+          >
+            <Ionicons name="happy-outline" size={23} color={colors.textMuted} />
+          </Pressable>
+          <TextInput
+            accessibilityLabel="Message"
+            multiline
+            onChangeText={setDraft}
+            onSubmitEditing={sendMessage}
+            placeholder="Message"
+            placeholderTextColor={colors.textMuted}
+            returnKeyType="send"
+            style={styles.messageInput}
+            value={draft}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Send message"
+            accessibilityState={{ disabled: !draft.trim() }}
+            disabled={!draft.trim()}
+            onPress={sendMessage}
+            style={[styles.sendButton, !draft.trim() && styles.sendButtonDisabled]}
+          >
+            <Ionicons name="arrow-up" size={21} color={colors.surface} />
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+      {menuVisible ? (
+        <ChatMenu
+          chat={chat}
+          isMuted={isMuted}
+          onMute={() => setIsMuted((muted) => !muted)}
+          onClose={() => setMenuVisible(false)}
+          onBack={onBack}
+        />
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: colors.background },
+  keyboardView: { flex: 1 },
+  header: {
+    minHeight: 68,
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  headerIconButton: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 20,
+  },
+  optionsButtonWrap: {
+    width: 40,
+    height: 40,
+    position: "relative",
+  },
+  optionsPulseRing: {
+    position: "absolute",
+    top: -3,
+    right: -3,
+    bottom: -3,
+    left: -3,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    borderRadius: 23,
+  },
+  groupAvatar: {
+    width: 42,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 21,
+    backgroundColor: "#D9EEE8",
+  },
+  headerText: { flex: 1, minWidth: 0 },
+  headerName: {
+    color: colors.text,
+    fontFamily: fonts.semiBold,
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  headerSubtitle: {
+    marginTop: 1,
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  conversationBody: { flex: 1, paddingHorizontal: 16 },
+  dayPill: {
+    alignSelf: "center",
+    marginTop: 14,
+    marginBottom: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: "#E7ECE9",
+  },
+  dayText: {
+    color: colors.textMuted,
+    fontFamily: fonts.medium,
+    fontSize: 10,
+  },
+  messageList: { paddingTop: 8, paddingBottom: 14, gap: 15 },
+  messageRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  messageRowMine: { justifyContent: "flex-end" },
+  messageRowOther: { justifyContent: "flex-start" },
+  messageColumn: { maxWidth: "82%" },
+  mineColumn: { alignItems: "flex-end" },
+  otherColumn: { alignItems: "flex-start" },
+  senderName: { marginBottom: 4, paddingLeft: 2, color: colors.textMuted, fontFamily: fonts.semiBold, fontSize: 10 },
+  bubble: { paddingHorizontal: 13, paddingVertical: 10, borderRadius: 17 },
+  ownBubble: { borderBottomRightRadius: 5, backgroundColor: colors.primary },
+  incomingBubble: { borderBottomLeftRadius: 5, backgroundColor: colors.surface },
+  messageText: { color: colors.text, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
+  ownMessageText: { color: colors.surface },
+  messageTime: {
+    marginTop: 4,
+    paddingHorizontal: 3,
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+    fontSize: 9,
+    lineHeight: 13,
+  },
+  ownMessageTime: { textAlign: "right" },
+  composer: {
+    minHeight: 64,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 7,
+    backgroundColor: colors.surface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  emojiButton: { width: 38, height: 42, alignItems: "center", justifyContent: "center" },
+  messageInput: {
+    flex: 1,
+    maxHeight: 104,
+    minHeight: 42,
+    paddingHorizontal: 14,
+    paddingTop: 11,
+    paddingBottom: 9,
+    borderRadius: 21,
+    color: colors.text,
+    backgroundColor: colors.background,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+  },
+  sendButton: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 20,
+    backgroundColor: colors.primary,
+  },
+  sendButtonDisabled: { opacity: 0.55 },
+  menuDismiss: { ...StyleSheet.absoluteFillObject, zIndex: 2 },
+  menu: {
+    position: "absolute",
+    zIndex: 3,
+    top: 56,
+    right: 0,
+    width: 224,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    shadowColor: "#173D33",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+    elevation: 8,
+  },
+  menuItem: { minHeight: 48, paddingHorizontal: 15, flexDirection: "row", alignItems: "center", gap: 12 },
+  menuItemPressed: { backgroundColor: "#F3F5F4" },
+  menuLabel: { color: colors.text, fontFamily: fonts.medium, fontSize: 12 },
+  destructiveLabel: { color: colors.error },
+});

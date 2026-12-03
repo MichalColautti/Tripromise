@@ -10,7 +10,9 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import ChatConversation from "../components/ChatConversation";
 import { colors, fonts } from "../constants/theme";
+import { createFriendChat, recentConversations, tripChats } from "../data/mockChats";
 import useAuth from "../hooks/useAuth";
 import {
   respondToFriendRequest as updateFriendRequest,
@@ -20,65 +22,15 @@ import {
   subscribeIncomingFriendRequests,
 } from "../services/friendService";
 
-const tripChats = [
-  {
-    id: "amalfi",
-    name: "Amalfi Coast Crew",
-    details: "6 travelers · Italy",
-    preview: "Maya: Boat tour for Saturday?",
-    time: "10:42",
-    unread: 2,
-  },
-  {
-    id: "lisbon",
-    name: "Lisbon Weekend",
-    details: "4 travelers · Portugal",
-    preview: "You: Added sunset photos from our walk",
-    time: "Yesterday",
-    unread: 1,
-  },
-  {
-    id: "dolomites",
-    name: "Dolomites Hiking",
-    details: "5 travelers · Italy",
-    preview: "Luca: Trail weather looks perfect!",
-    time: "Mon",
-    unread: 0,
-  },
-  {
-    id: "copenhagen",
-    name: "Copenhagen Winter Trip",
-    details: "3 travelers · Denmark",
-    preview: "Sofia: Dinner booked for 7:30",
-    time: "Nov 23",
-    unread: 0,
-  },
-];
-
-const recentConversations = [
-  {
-    id: "sofia",
-    initials: "SR",
-    name: "Sofia Rossi",
-    preview: "That café looks perfect!",
-    time: "2m",
-    unread: true,
-  },
-  {
-    id: "lucas",
-    initials: "LM",
-    name: "Lucas Meyer",
-    preview: "I’ll share the route tonight",
-    time: "1h",
-    unread: false,
-  },
-];
-
 const tabs = ["Trips", "Friends"];
 
-function TripChatCard({ chat }) {
+function TripChatCard({ chat, onPress }) {
   return (
-    <View style={styles.chatCard}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.chatCard, pressed && styles.pressedCard]}
+    >
       <View style={styles.groupIcon}>
         <Ionicons name="people-outline" size={23} color={colors.link} />
       </View>
@@ -102,7 +54,7 @@ function TripChatCard({ chat }) {
           ) : null}
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -128,9 +80,13 @@ function FriendAvatar({ initials, large = false, request = false }) {
   );
 }
 
-function RecentConversationCard({ conversation }) {
+function RecentConversationCard({ conversation, onPress }) {
   return (
-    <View style={styles.conversationCard}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.conversationCard, pressed && styles.pressedCard]}
+    >
       <FriendAvatar initials={conversation.initials} />
       <View style={styles.conversationContent}>
         <View style={styles.conversationTitleRow}>
@@ -146,13 +102,17 @@ function RecentConversationCard({ conversation }) {
           {conversation.unread ? <View style={styles.unreadDot} /> : null}
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
-function OtherFriendCard({ friend }) {
+function OtherFriendCard({ friend, onPress }) {
   return (
-    <View style={styles.otherFriendCard}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.otherFriendCard, pressed && styles.pressedCard]}
+    >
       <FriendAvatar initials={friend.initials} />
       <View style={styles.otherFriendContent}>
         <Text style={styles.friendName}>{friend.name}</Text>
@@ -161,7 +121,7 @@ function OtherFriendCard({ friend }) {
       <View style={styles.messageButton}>
         <Ionicons name="chatbox-outline" size={20} color={colors.link} />
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -265,6 +225,7 @@ export default function ChatsScreen({ navigation }) {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState("Trips");
   const [currentView, setCurrentView] = useState("chats");
+  const [selectedChat, setSelectedChat] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [travelerResults, setTravelerResults] = useState([]);
   const [friendRequests, setFriendRequests] = useState([]);
@@ -281,8 +242,15 @@ export default function ChatsScreen({ navigation }) {
     navigation.setParams({ hideTabBar: true });
   };
 
+  const openChat = (chat, kind) => {
+    setSelectedChat({ ...chat, kind });
+    setCurrentView("chat");
+    navigation.setParams({ hideTabBar: true });
+  };
+
   const returnToChats = () => {
     setCurrentView("chats");
+    setSelectedChat(null);
     navigation.setParams({ hideTabBar: false });
   };
 
@@ -290,6 +258,7 @@ export default function ChatsScreen({ navigation }) {
     const unsubscribe = navigation.addListener("focus", () => {
       setActiveTab("Trips");
       setCurrentView("chats");
+      setSelectedChat(null);
       navigation.setParams({ hideTabBar: false });
     });
 
@@ -392,14 +361,20 @@ export default function ChatsScreen({ navigation }) {
 
   return (
     <SafeAreaView
-      edges={currentView === "chats" ? ["top"] : ["top", "bottom"]}
+      edges={currentView === "chats" || currentView === "chat" ? ["top"] : ["top", "bottom"]}
       style={styles.safeArea}
     >
-      <View style={styles.brandHeader}>
-        <Text style={styles.brand}>Tripromise</Text>
-      </View>
+      {currentView !== "chat" ? (
+        <View style={styles.brandHeader}>
+          <Text style={styles.brand}>Tripromise</Text>
+        </View>
+      ) : null}
 
-      {currentView === "addFriends" ? (
+      {currentView === "chat" ? (
+        selectedChat ? (
+          <ChatConversation key={selectedChat.id} chat={selectedChat} onBack={returnToChats} />
+        ) : null
+      ) : currentView === "addFriends" ? (
         <>
           <View style={styles.addFriendsHeader}>
             <Pressable
@@ -562,7 +537,7 @@ export default function ChatsScreen({ navigation }) {
                 <Text style={styles.sectionLabel}>Trip groups</Text>
                 <View style={styles.chatList}>
                   {tripChats.map((chat) => (
-                    <TripChatCard key={chat.id} chat={chat} />
+                    <TripChatCard key={chat.id} chat={chat} onPress={() => openChat(chat, "trip")} />
                   ))}
                 </View>
                 <View style={styles.infoBanner}>
@@ -606,6 +581,7 @@ export default function ChatsScreen({ navigation }) {
                       <RecentConversationCard
                         key={conversation.id}
                         conversation={conversation}
+                        onPress={() => openChat(conversation, "friend")}
                       />
                     ))}
                   </View>
@@ -618,7 +594,11 @@ export default function ChatsScreen({ navigation }) {
                   <View style={styles.friendsList}>
                     {friends.length > 0 ? (
                       friends.map((friend) => (
-                        <OtherFriendCard key={friend.id} friend={friend} />
+                        <OtherFriendCard
+                          key={friend.id}
+                          friend={friend}
+                          onPress={() => openChat(createFriendChat(friend), "friend")}
+                        />
                       ))
                     ) : (
                       <Text style={styles.emptyFriends}>
@@ -667,6 +647,9 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     fontSize: 24,
     letterSpacing: -0.4,
+  },
+  pressedCard: {
+    opacity: 0.78,
   },
   addFriendsHeader: {
     height: 42,
