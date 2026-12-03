@@ -182,14 +182,27 @@ export default function ChatConversation({ chat, onBack }) {
     action.onPress?.();
   };
 
-  const scrollToLatestMessage = () => {
-    if (Platform.OS === "web") {
-      requestAnimationFrame(() => {
+  const scrollToLatestMessage = (_contentWidth, contentHeight) => {
+    const scroll = () => {
+      if (Platform.OS === "web") {
         listRef.current?.getScrollResponder?.()?.scrollToEnd({ animated: true });
-      });
+        return;
+      }
+      if (Platform.OS === "android" && typeof contentHeight === "number") {
+        listRef.current?.scrollToOffset({ offset: contentHeight, animated: true });
+        return;
+      }
+      listRef.current?.scrollToEnd({ animated: true });
+    };
+
+    if (Platform.OS === "web") {
+      requestAnimationFrame(scroll);
       return;
     }
-    listRef.current?.scrollToEnd({ animated: true });
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(scroll);
+    });
   };
 
   const sendMessage = () => {
