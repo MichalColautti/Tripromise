@@ -2,9 +2,9 @@ import { useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Animated,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -17,7 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Avatar from "./Avatar";
 import { colors, fonts } from "../constants/theme";
 
-function ChatMenu({ chat, isMuted, onMute, onClose, onBack }) {
+function ChatMenu({ chat, isMuted, onMute, onClose, onBack, onShowDialog }) {
   const isGroup = chat.kind === "trip";
   const actions = isGroup
     ? [
@@ -48,40 +48,43 @@ function ChatMenu({ chat, isMuted, onMute, onClose, onBack }) {
       return;
     }
     if (action === "details") {
-      Alert.alert(chat.name, chat.details || "Trip details will appear here.");
+      onShowDialog({
+        title: chat.name,
+        message: chat.details || "Trip details will appear here.",
+      });
       return;
     }
     if (action === "participants") {
-      Alert.alert(
-        "Participants",
-        (chat.participantNames || []).join("\n") || "No participants yet.",
-      );
+      onShowDialog({
+        title: "Participants",
+        message: (chat.participantNames || []).join("\n") || "No participants yet.",
+      });
       return;
     }
     if (action === "profile") {
-      Alert.alert(chat.name, "Friend profile");
+      onShowDialog({ title: chat.name, message: "Friend profile" });
       return;
     }
     if (action === "leave") {
-      Alert.alert(
-        "Leave chat?",
-        `You’ll leave ${chat.name}.`,
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Leave chat", style: "destructive", onPress: onBack },
+      onShowDialog({
+        title: "Leave chat?",
+        message: `You’ll leave ${chat.name}.`,
+        actions: [
+          { label: "Cancel", variant: "secondary" },
+          { label: "Leave chat", variant: "destructive", onPress: onBack },
         ],
-      );
+      });
       return;
     }
     const title = action === "block" ? `Block ${chat.name}?` : `Report ${chat.name}?`;
-    Alert.alert(
+    onShowDialog({
       title,
-      "This action is a demo and won’t be sent.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: action === "block" ? "Block" : "Report", style: "destructive" },
+      message: "This action is a demo and won’t be sent.",
+      actions: [
+        { label: "Cancel", variant: "secondary" },
+        { label: action === "block" ? "Block" : "Report", variant: "destructive" },
       ],
-    );
+    });
   };
 
   return (
@@ -142,6 +145,7 @@ export default function ChatConversation({ chat, onBack }) {
   const [draft, setDraft] = useState("");
   const [menuVisible, setMenuVisible] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [dialog, setDialog] = useState(null);
   const [optionsPulse] = useState(() => new Animated.Value(1));
   const listRef = useRef(null);
   const isGroup = chat.kind === "trip";
@@ -161,8 +165,20 @@ export default function ChatConversation({ chat, onBack }) {
     Animated.timing(optionsPulse, {
       toValue: 1,
       duration: 1000,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== "web",
     }).start();
+  };
+
+  const showDialog = (nextDialog) => {
+    setDialog({
+      ...nextDialog,
+      actions: nextDialog.actions || [{ label: "Close", variant: "primary" }],
+    });
+  };
+
+  const runDialogAction = (action) => {
+    setDialog(null);
+    action.onPress?.();
   };
 
   const sendMessage = () => {
@@ -287,7 +303,53 @@ export default function ChatConversation({ chat, onBack }) {
           onMute={() => setIsMuted((muted) => !muted)}
           onClose={() => setMenuVisible(false)}
           onBack={onBack}
+          onShowDialog={showDialog}
         />
+      ) : null}
+      {dialog ? (
+        <Modal
+          animationType="fade"
+          onRequestClose={() => setDialog(null)}
+          transparent
+          visible
+        >
+          <View style={styles.dialogOverlay}>
+            <Pressable
+              accessibilityLabel="Close dialog"
+              onPress={() => setDialog(null)}
+              style={styles.dialogScrim}
+            />
+            <View accessibilityRole="alert" style={styles.dialogCard}>
+              <Text style={styles.dialogTitle}>{dialog.title}</Text>
+              <Text style={styles.dialogMessage}>{dialog.message}</Text>
+              <View style={styles.dialogActions}>
+                {dialog.actions.map((action) => (
+                  <Pressable
+                    key={action.label}
+                    accessibilityRole="button"
+                    onPress={() => runDialogAction(action)}
+                    style={({ pressed }) => [
+                      styles.dialogButton,
+                      action.variant === "primary" && styles.dialogPrimaryButton,
+                      action.variant === "destructive" && styles.dialogDestructiveButton,
+                      pressed && styles.dialogButtonPressed,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.dialogButtonLabel,
+                        action.variant === "primary" && styles.dialogPrimaryLabel,
+                        action.variant === "destructive" && styles.dialogDestructiveLabel,
+                      ]}
+                    >
+                      {action.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          </View>
+        </Modal>
       ) : null}
     </SafeAreaView>
   );
@@ -441,4 +503,72 @@ const styles = StyleSheet.create({
   menuItemPressed: { backgroundColor: "#F3F5F4" },
   menuLabel: { color: colors.text, fontFamily: fonts.medium, fontSize: 12 },
   destructiveLabel: { color: colors.error },
+  dialogOverlay: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    backgroundColor: "rgba(23, 61, 51, 0.32)",
+  },
+  dialogScrim: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  dialogCard: {
+    width: "100%",
+    maxWidth: 380,
+    padding: 20,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    shadowColor: "#173D33",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  dialogTitle: {
+    color: colors.text,
+    fontFamily: fonts.semiBold,
+    fontSize: 17,
+    lineHeight: 23,
+  },
+  dialogMessage: {
+    marginTop: 8,
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 21,
+  },
+  dialogActions: {
+    marginTop: 20,
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 8,
+  },
+  dialogButton: {
+    minWidth: 76,
+    minHeight: 42,
+    paddingHorizontal: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+  },
+  dialogPrimaryButton: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  dialogDestructiveButton: {
+    borderColor: "#F2C6BD",
+    backgroundColor: "#FCEAE6",
+  },
+  dialogButtonPressed: { opacity: 0.75 },
+  dialogButtonLabel: {
+    color: colors.text,
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
+  },
+  dialogPrimaryLabel: { color: colors.surface },
+  dialogDestructiveLabel: { color: colors.error },
 });
