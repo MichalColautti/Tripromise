@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Avatar from "./Avatar";
 import { colors, fonts } from "../constants/theme";
@@ -141,6 +141,7 @@ function Message({ message, kind }) {
 }
 
 export default function ChatConversation({ chat, onBack }) {
+  const insets = useSafeAreaInsets();
   const [messages, setMessages] = useState(chat.messages || []);
   const [draft, setDraft] = useState("");
   const [menuVisible, setMenuVisible] = useState(false);
@@ -207,7 +208,8 @@ export default function ChatConversation({ chat, onBack }) {
   return (
     <SafeAreaView edges={["bottom"]} style={styles.safeArea}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "android" || Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "android" ? insets.top : 0}
         style={styles.keyboardView}
       >
         <View style={styles.header}>
