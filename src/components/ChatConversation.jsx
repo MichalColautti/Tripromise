@@ -181,6 +181,16 @@ export default function ChatConversation({ chat, onBack }) {
     action.onPress?.();
   };
 
+  const scrollToLatestMessage = () => {
+    if (Platform.OS === "web") {
+      requestAnimationFrame(() => {
+        listRef.current?.getScrollResponder?.()?.scrollToEnd({ animated: true });
+      });
+      return;
+    }
+    listRef.current?.scrollToEnd({ animated: true });
+  };
+
   const sendMessage = () => {
     const text = draft.trim();
     if (!text) return;
@@ -260,7 +270,7 @@ export default function ChatConversation({ chat, onBack }) {
             contentContainerStyle={styles.messageList}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+            onContentSizeChange={scrollToLatestMessage}
           />
         </View>
 
