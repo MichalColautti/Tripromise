@@ -3,9 +3,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, fonts, spacing } from '../constants/theme';
 
-export default function AuthLayout({ children, footer, centered = false }) {
+export default function AuthLayout({
+  children,
+  footer,
+  centered = false,
+  header,
+}) {
   return (
     <SafeAreaView style={styles.safeArea}>
+      {header || null}
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -14,7 +20,7 @@ export default function AuthLayout({ children, footer, centered = false }) {
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.brand}>Tripromise</Text>
+          {!header ? <Text style={styles.brand}>Tripromise</Text> : null}
           <View style={[styles.content, centered && styles.centered]}>{children}</View>
           {footer ? <Text style={styles.footer}>{footer}</Text> : null}
         </ScrollView>
