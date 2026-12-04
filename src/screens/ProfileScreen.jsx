@@ -126,23 +126,29 @@ export default function ProfileScreen({ navigation }) {
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Loading profile...</Text>
-      </View>
+      <SafeAreaView style={styles.safeArea} edges={["top"]}>
+        <BrandHeader />
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.loadingText}>Loading profile...</Text>
+        </View>
+      </SafeAreaView>
     );
   }
 
   if (!profile) {
     return (
-      <View style={styles.loadingContainer}>
-        <Ionicons
-          name="person-circle-outline"
-          size={55}
-          color={colors.textMuted}
-        />
-        <Text style={styles.emptyText}>Profile not found.</Text>
-      </View>
+      <SafeAreaView style={styles.safeArea} edges={["top"]}>
+        <BrandHeader />
+        <View style={styles.loadingContainer}>
+          <Ionicons
+            name="person-circle-outline"
+            size={55}
+            color={colors.textMuted}
+          />
+          <Text style={styles.emptyText}>Profile not found.</Text>
+        </View>
+      </SafeAreaView>
     );
   }
 

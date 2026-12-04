@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import BrandHeader from "../components/BrandHeader";
 import PrimaryButton from "../components/PrimaryButton";
 import TripCard from "../components/TripCard";
 import { colors, fonts, spacing } from "../constants/theme";
@@ -13,9 +14,7 @@ export default function TripsScreen({ navigation }) {
 
   return (
     <SafeAreaView edges={["top"]} style={styles.safeArea}>
-      <View style={styles.brandHeader}>
-        <Text style={styles.brand}>Tripromise</Text>
-      </View>
+      <BrandHeader />
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.headingRow}>
@@ -42,7 +41,7 @@ export default function TripsScreen({ navigation }) {
             </View>
             <Text style={styles.emptyTitle}>No trips yet</Text>
             <Text style={styles.emptyText}>
-              Start planning with friends. Pick who's going, then decide where and when together.
+              Start planning with friends. Pick who&apos;s going, then decide where and when together.
             </Text>
             <PrimaryButton
               title="Plan a trip"
@@ -60,17 +59,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
-  },
-  brandHeader: {
-    alignItems: "center",
-    justifyContent: "center",
-    height: 42,
-  },
-  brand: {
-    color: colors.text,
-    fontFamily: fonts.semiBold,
-    fontSize: 24,
-    letterSpacing: -0.4,
   },
   content: {
     paddingHorizontal: 24,

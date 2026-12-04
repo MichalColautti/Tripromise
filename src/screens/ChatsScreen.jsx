@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import ChatConversation from "../components/ChatConversation";
+import BrandHeader from "../components/BrandHeader";
 import { colors, fonts } from "../constants/theme";
 import { createFriendChat, recentConversations, tripChats } from "../data/mockChats";
 import useAuth from "../hooks/useAuth";
@@ -369,6 +370,11 @@ export default function ChatsScreen({ navigation }) {
           <Text style={styles.brand}>Tripromise</Text>
         </View>
       ) : null}
+      <BrandHeader
+        showMenu={
+          currentView !== "friendRequests" && currentView !== "addFriends"
+        }
+      />
 
       {currentView === "chat" ? (
         selectedChat ? (
