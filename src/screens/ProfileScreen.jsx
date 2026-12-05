@@ -19,7 +19,7 @@ import {
   subscribeToUserReviews,
 } from "../services/userService";
 import BrandHeader from "../components/BrandHeader";
-
+import ScreenHeader from "../components/ScreenHeader";
 function RatingStars({ rating }) {
   return (
     <View style={styles.stars}>
@@ -52,6 +52,8 @@ export default function ProfileScreen({ navigation, route }) {
   const profileUserId = route?.params?.userId || user?.id;
 
   const isOwnProfile = profileUserId === user?.id;
+  const showBackButton =
+    route?.params?.showBackButton === true || !isOwnProfile;
   const [profile, setProfile] = useState(null);
   const [reviews, setReviews] = useState([]);
 
@@ -142,16 +144,16 @@ export default function ProfileScreen({ navigation, route }) {
   if (!profile) {
     return (
       <SafeAreaView style={styles.safeArea} edges={["top"]}>
+        <ScreenHeader
+          title="Traveler profile"
+          onBack={() => navigation.goBack()}
+        />
+
         <ScrollView
           style={styles.container}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.header}>
-            <TouchableOpacity onPress={() => navigation.goBack()}>
-              <Ionicons name="arrow-back" size={24} color={colors.text} />
-            </TouchableOpacity>
-          </View>
           <View style={styles.loadingContainer}>
             <Ionicons
               name="person-circle-outline"
@@ -167,23 +169,23 @@ export default function ProfileScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
-      {isOwnProfile && <BrandHeader />}
+      {showBackButton ? (
+        <ScreenHeader
+          title={isOwnProfile ? "My Profile" : "Traveler profile"}
+          onBack={() => navigation.goBack()}
+        />
+      ) : (
+        <BrandHeader />
+      )}
+
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {isOwnProfile ? (
+        {isOwnProfile && !showBackButton ? (
           <Text style={styles.pageTitle}>My Profile</Text>
-        ) : (
-          <View style={styles.header}>
-            <TouchableOpacity onPress={() => navigation.goBack()}>
-              <Ionicons name="arrow-back" size={24} color={colors.text} />
-            </TouchableOpacity>
-
-            <Text style={styles.pageTitle}>Traveler profile</Text>
-          </View>
-        )}
+        ) : null}
 
         <View style={styles.profileHeader}>
           {photoURL ? (
@@ -594,6 +596,6 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-    backgroundColor: "#F3F5F4",
+    backgroundColor: colors.background,
   },
 });
