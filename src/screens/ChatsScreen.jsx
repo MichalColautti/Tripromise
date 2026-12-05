@@ -63,8 +63,8 @@ function TripChatCard({ chat, onPress }) {
   );
 }
 
-function FriendAvatar({ initials, large = false, request = false }) {
-  return (
+function FriendAvatar({ initials, large = false, request = false, onPress }) {
+  const avatar = (
     <View
       style={[
         styles.friendAvatar,
@@ -83,8 +83,22 @@ function FriendAvatar({ initials, large = false, request = false }) {
       </Text>
     </View>
   );
-}
 
+  if (onPress) {
+    return (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel="View profile"
+        style={({ pressed }) => pressed && { opacity: 0.7 }}
+      >
+        {avatar}
+      </Pressable>
+    );
+  }
+
+  return avatar;
+}
 function RecentConversationCard({ conversation, onPress }) {
   return (
     <Pressable
@@ -114,7 +128,7 @@ function RecentConversationCard({ conversation, onPress }) {
   );
 }
 
-function OtherFriendCard({ friend, onPress }) {
+function OtherFriendCard({ friend, onPress, onProfilePress }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -124,11 +138,13 @@ function OtherFriendCard({ friend, onPress }) {
         pressed && styles.pressedCard,
       ]}
     >
-      <FriendAvatar initials={friend.initials} />
+      <FriendAvatar initials={friend.initials} onPress={onProfilePress} />
+
       <View style={styles.otherFriendContent}>
         <Text style={styles.friendName}>{friend.name}</Text>
         <Text style={styles.friendLocation}>{friend.location}</Text>
       </View>
+
       <View style={styles.messageButton}>
         <Ionicons name="chatbox-outline" size={20} color={colors.link} />
       </View>
@@ -141,6 +157,7 @@ function SuggestedTravelerCard({
   isSending,
   onAddFriend,
   onViewRequest,
+  onProfilePress,
 }) {
   const isPending = traveler.requestStatus === "pending";
   const isAccepted = traveler.requestStatus === "accepted";
@@ -149,7 +166,11 @@ function SuggestedTravelerCard({
 
   return (
     <View style={styles.suggestedCard}>
-      <FriendAvatar initials={traveler.initials} large />
+      <FriendAvatar
+        initials={traveler.initials}
+        large
+        onPress={onProfilePress}
+      />
       <View style={styles.suggestedContent}>
         <Text numberOfLines={1} style={styles.suggestedName}>
           {traveler.name}
@@ -267,14 +288,13 @@ export default function ChatsScreen({ navigation }) {
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
-      setActiveTab("Trips");
-      setCurrentView("chats");
-      setSelectedChat(null);
-      navigation.setParams({ hideTabBar: false });
+      navigation.setParams({
+        hideTabBar: currentView !== "chats",
+      });
     });
 
     return unsubscribe;
-  }, [navigation]);
+  }, [navigation, currentView]);
 
   useEffect(() => {
     if (!user?.id) {
@@ -466,6 +486,11 @@ export default function ChatsScreen({ navigation }) {
                     isSending={sendingIds.includes(traveler.id)}
                     onAddFriend={sendFriendRequest}
                     onViewRequest={() => openSubview("friendRequests")}
+                    onProfilePress={() =>
+                      navigation.navigate("UserProfile", {
+                        userId: traveler.id,
+                      })
+                    }
                   />
                 ))
               ) : (
@@ -662,6 +687,11 @@ export default function ChatsScreen({ navigation }) {
                           friend={friend}
                           onPress={() =>
                             openChat(createFriendChat(friend), "friend")
+                          }
+                          onProfilePress={() =>
+                            navigation.navigate("UserProfile", {
+                              userId: friend.id,
+                            })
                           }
                         />
                       ))

@@ -201,6 +201,7 @@ function Message({ message, kind }) {
 
 export default function ChatConversation({ chat, onBack }) {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
   const [messages, setMessages] = useState(chat.messages || []);
   const [draft, setDraft] = useState("");
   const [menuVisible, setMenuVisible] = useState(false);
@@ -311,7 +312,15 @@ export default function ChatConversation({ chat, onBack }) {
               <Ionicons name="people-outline" size={22} color={colors.link} />
             </View>
           ) : (
-            <Avatar name={chat.name} size={42} />
+            <Avatar
+              name={chat.name}
+              size={42}
+              onPress={() =>
+                navigation.navigate("UserProfile", {
+                  userId: chat.id,
+                })
+              }
+            />
           )}
           <View style={styles.headerText}>
             <Text numberOfLines={1} style={styles.headerName}>
