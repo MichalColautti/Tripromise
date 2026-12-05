@@ -11,7 +11,7 @@ import InviteFriendsScreen from "../screens/trip/InviteFriendsScreen";
 import TripDetailsScreen from "../screens/trip/TripDetailsScreen";
 import MainTabNavigator from "./MainTabNavigator";
 import EditProfileScreen from "../screens/EditProfileScreen";
-
+import ProfileScreen from "../screens/ProfileScreen";
 const Stack = createNativeStackNavigator();
 
 const screenOptions = {
@@ -33,6 +33,7 @@ export default function RootNavigator() {
             component={InviteFriendsScreen}
             options={{ presentation: "modal" }}
           />
+          <Stack.Screen name="UserProfile" component={ProfileScreen} />
           <Stack.Screen name="EditProfile" component={EditProfileScreen} />
         </>
       ) : (

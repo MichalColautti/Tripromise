@@ -46,9 +46,12 @@ function formatReviewDate(timestamp) {
   });
 }
 
-export default function ProfileScreen({ navigation }) {
+export default function ProfileScreen({ navigation, route }) {
   const { user } = useAuth();
 
+  const profileUserId = route?.params?.userId || user?.id;
+
+  const isOwnProfile = profileUserId === user?.id;
   const [profile, setProfile] = useState(null);
   const [reviews, setReviews] = useState([]);
 
@@ -65,7 +68,7 @@ export default function ProfileScreen({ navigation }) {
     setLoading(true);
 
     const unsubscribe = subscribeToUserData(
-      user.id,
+      profileUserId,
       (userData) => {
         setProfile(userData);
         setLoading(false);
@@ -77,10 +80,10 @@ export default function ProfileScreen({ navigation }) {
     );
 
     return unsubscribe;
-  }, [user?.id]);
+  }, [profileUserId]);
 
   useEffect(() => {
-    if (!user?.id) {
+    if (!profileUserId) {
       setReviews([]);
       setReviewsLoading(false);
       return;
@@ -89,7 +92,7 @@ export default function ProfileScreen({ navigation }) {
     setReviewsLoading(true);
 
     const unsubscribe = subscribeToUserReviews(
-      user.id,
+      profileUserId,
       (userReviews) => {
         setReviews(userReviews);
         setReviewsLoading(false);
@@ -101,7 +104,7 @@ export default function ProfileScreen({ navigation }) {
     );
 
     return unsubscribe;
-  }, [user?.id]);
+  }, [profileUserId]);
 
   const reviewsCount = reviews.length;
 
@@ -111,7 +114,7 @@ export default function ProfileScreen({ navigation }) {
         reviewsCount
       : 0;
 
-  const name = profile?.name || user?.name || "User";
+  const name = profile?.name || (isOwnProfile ? user?.name : null) || "User";
   const location = [profile?.location?.city, profile?.location?.country]
     .filter(Boolean)
     .join(", ");
@@ -127,7 +130,7 @@ export default function ProfileScreen({ navigation }) {
   if (loading) {
     return (
       <SafeAreaView style={styles.safeArea} edges={["top"]}>
-        <BrandHeader />
+        {isOwnProfile && <BrandHeader />}
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.loadingText}>Loading profile...</Text>
@@ -139,28 +142,48 @@ export default function ProfileScreen({ navigation }) {
   if (!profile) {
     return (
       <SafeAreaView style={styles.safeArea} edges={["top"]}>
-        <BrandHeader />
-        <View style={styles.loadingContainer}>
-          <Ionicons
-            name="person-circle-outline"
-            size={55}
-            color={colors.textMuted}
-          />
-          <Text style={styles.emptyText}>Profile not found.</Text>
-        </View>
+        <ScrollView
+          style={styles.container}
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => navigation.goBack()}>
+              <Ionicons name="arrow-back" size={24} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+          <View style={styles.loadingContainer}>
+            <Ionicons
+              name="person-circle-outline"
+              size={55}
+              color={colors.textMuted}
+            />
+            <Text style={styles.emptyText}>Profile not found.</Text>
+          </View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
-      <BrandHeader />
+      {isOwnProfile && <BrandHeader />}
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.pageTitle}>My Profile</Text>
+        {isOwnProfile ? (
+          <Text style={styles.pageTitle}>My Profile</Text>
+        ) : (
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => navigation.goBack()}>
+              <Ionicons name="arrow-back" size={24} color={colors.text} />
+            </TouchableOpacity>
+
+            <Text style={styles.pageTitle}>Traveler profile</Text>
+          </View>
+        )}
 
         <View style={styles.profileHeader}>
           {photoURL ? (
@@ -184,26 +207,27 @@ export default function ProfileScreen({ navigation }) {
                 <Text style={styles.locationText}>{location}</Text>
               </View>
             ) : null}
-
-            <TouchableOpacity
-              style={styles.editButton}
-              onPress={() =>
-                navigation.navigate("EditProfile", {
-                  name,
-                  photoURL,
-                  city: profile?.location?.city || "",
-                  country: profile?.location?.country || "",
-                  bio,
-                })
-              }
-            >
-              <Ionicons
-                name="create-outline"
-                size={16}
-                color={colors.primary}
-              />
-              <Text style={styles.editButtonText}>Edit Profile</Text>
-            </TouchableOpacity>
+            {isOwnProfile && (
+              <TouchableOpacity
+                style={styles.editButton}
+                onPress={() =>
+                  navigation.navigate("EditProfile", {
+                    name,
+                    photoURL,
+                    city: profile?.location?.city || "",
+                    country: profile?.location?.country || "",
+                    bio,
+                  })
+                }
+              >
+                <Ionicons
+                  name="create-outline"
+                  size={16}
+                  color={colors.primary}
+                />
+                <Text style={styles.editButtonText}>Edit Profile</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
 
@@ -352,16 +376,23 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   pageTitle: {
-    fontSize: 26,
+    fontSize: 24,
     fontFamily: fonts.bold,
-    color: "#222222",
-    marginBottom: 24,
+    color: colors.text,
   },
+
   profileHeader: {
     flexDirection: "row",
     alignItems: "center",
     marginBottom: 24,
     gap: 16,
+  },
+
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 15,
+    marginBottom: 28,
   },
   avatar: {
     width: 105,
