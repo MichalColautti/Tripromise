@@ -7,6 +7,7 @@ import {
   query,
   runTransaction,
   setDoc,
+  updateDoc,
   where,
 } from "firebase/firestore";
 import { db } from "./firebase";
@@ -57,7 +58,9 @@ function withMemberIndexes(trip) {
   return {
     ...trip,
     memberIds: trip.members.map((m) => m.id),
-    activeMemberIds: trip.members.filter((m) => m.role !== "invited").map((m) => m.id),
+    activeMemberIds: trip.members
+      .filter((m) => m.role !== "invited")
+      .map((m) => m.id),
   };
 }
 
@@ -195,7 +198,8 @@ export async function createTrip(user, draft, invitedFriends) {
     description: draft.description.trim(),
     cover: draft.cover,
     ownerId: user.id,
-    destination: draft.destinationMode === "set" ? draft.destination.trim() : null,
+    destination:
+      draft.destinationMode === "set" ? draft.destination.trim() : null,
     startDate: draft.datesMode === "set" ? draft.dates.startDate : null,
     endDate: draft.datesMode === "set" ? draft.dates.endDate : null,
     members: [
@@ -204,6 +208,7 @@ export async function createTrip(user, draft, invitedFriends) {
     ],
     polls,
     createdAt: Date.now(),
+    status: "active",
   });
 
   const { id, ...data } = trip;
@@ -234,7 +239,9 @@ export async function acceptInvitation(tripId, userId) {
 export async function declineInvitation(tripId, userId) {
   await mutateTrip(tripId, (trip) => ({
     ...trip,
-    members: trip.members.filter((m) => !(m.id === userId && m.role === "invited")),
+    members: trip.members.filter(
+      (m) => !(m.id === userId && m.role === "invited"),
+    ),
   }));
 }
 
@@ -256,7 +263,10 @@ export async function castVote(tripId, pollId, optionId, userId) {
           };
         }
         if (!poll.allowMultiple && hasVoted) {
-          return { ...option, voterIds: option.voterIds.filter((id) => id !== userId) };
+          return {
+            ...option,
+            voterIds: option.voterIds.filter((id) => id !== userId),
+          };
         }
         return option;
       }),
@@ -274,7 +284,11 @@ export async function addPollOption(tripId, pollId, value) {
   }));
 }
 
-export async function createCustomPoll(tripId, userId, { question, options, allowMultiple }) {
+export async function createCustomPoll(
+  tripId,
+  userId,
+  { question, options, allowMultiple },
+) {
   await mutateTrip(tripId, (trip) => ({
     ...trip,
     polls: [
@@ -293,7 +307,9 @@ export async function createCustomPoll(tripId, userId, { question, options, allo
 export function getLeadingOption(poll) {
   return poll.options.reduce(
     (leader, option) =>
-      !leader || option.voterIds.length > leader.voterIds.length ? option : leader,
+      !leader || option.voterIds.length > leader.voterIds.length
+        ? option
+        : leader,
     null,
   );
 }
@@ -307,15 +323,33 @@ export async function closePoll(tripId, pollId) {
     }
 
     const polls = trip.polls.map((item) =>
-      item.id === pollId ? { ...item, status: "closed", winnerId: winner.id } : item,
+      item.id === pollId
+        ? { ...item, status: "closed", winnerId: winner.id }
+        : item,
     );
 
     if (poll.type === "destination") {
       return { ...trip, polls, destination: winner.label };
     }
     if (poll.type === "dates") {
-      return { ...trip, polls, startDate: winner.startDate, endDate: winner.endDate };
+      return {
+        ...trip,
+        polls,
+        startDate: winner.startDate,
+        endDate: winner.endDate,
+      };
     }
     return { ...trip, polls };
   });
+}
+
+export async function closeTrip(tripId) {
+  await mutateTrip(tripId, (trip) => ({
+    ...trip,
+    status: "completed",
+    polls: (trip.polls ?? []).map((poll) => ({
+      ...poll,
+      status: "closed",
+    })),
+  }));
 }
