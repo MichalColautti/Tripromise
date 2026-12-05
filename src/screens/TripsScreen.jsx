@@ -19,19 +19,30 @@ export default function TripsScreen({ navigation }) {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.headingRow}>
           <Text style={styles.heading}>Your trips</Text>
-          {trips.length ? (
+          <View style={{ flexDirection: "row", gap: 8 }}>
             <PrimaryButton
-              title="New trip"
-              onPress={() => navigation.navigate("Create")}
-              style={styles.newButton}
+              title="Past trips"
+              onPress={() => navigation.navigate("PastTrips")}
+              style={[styles.newButton, { backgroundColor: "white" }]}
             />
-          ) : null}
+            {trips.length ? (
+              <PrimaryButton
+                title="New trip"
+                onPress={() => navigation.navigate("Create")}
+                style={styles.newButton}
+              />
+            ) : null}
+          </View>
         </View>
 
         {trips.length ? (
           <View style={styles.list}>
             {trips.map((trip) => (
-              <TripCard key={trip.id} trip={trip} onPress={() => openTrip(trip.id)} />
+              <TripCard
+                key={trip.id}
+                trip={trip}
+                onPress={() => openTrip(trip.id)}
+              />
             ))}
           </View>
         ) : (
@@ -41,7 +52,8 @@ export default function TripsScreen({ navigation }) {
             </View>
             <Text style={styles.emptyTitle}>No trips yet</Text>
             <Text style={styles.emptyText}>
-              Start planning with friends. Pick who&apos;s going, then decide where and when together.
+              Start planning with friends. Pick who&apos;s going, then decide
+              where and when together.
             </Text>
             <PrimaryButton
               title="Plan a trip"
