@@ -3,12 +3,13 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import TripCard from "../components/TripCard";
 import { colors, fonts, spacing } from "../constants/theme";
-import { useCompletedTrips } from "../hooks/useTrips";
+
 import ScreenHeader from "../components/ScreenHeader";
 
-export default function PastTripsScreen({ navigation }) {
-  const trips = useCompletedTrips();
-  const openTrip = (tripId) => navigation.navigate("TripDetails", { tripId });
+export default function PastTripsScreen({ navigation, route }) {
+  const trips = route.params?.trips ?? [];
+  const openTrip = (tripId) =>
+    navigation.navigate("PastTripDetails", { tripId });
 
   return (
     <SafeAreaView edges={["top"]} style={styles.safeArea}>
@@ -29,9 +30,9 @@ export default function PastTripsScreen({ navigation }) {
             <View style={styles.emptyIcon}>
               <Ionicons name="map-outline" size={32} color={colors.link} />
             </View>
-            <Text style={styles.emptyTitle}>No past trips</Text>
+            <Text style={styles.emptyTitle}>No past trips yet</Text>
             <Text style={styles.emptyText}>
-              Your completed trips will appear here.
+              Once you complete a trip, it will appear here.
             </Text>
           </View>
         )}

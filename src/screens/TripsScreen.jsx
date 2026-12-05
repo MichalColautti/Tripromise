@@ -9,7 +9,10 @@ import { colors, fonts, spacing } from "../constants/theme";
 import { useTrips } from "../hooks/useTrips";
 
 export default function TripsScreen({ navigation }) {
-  const trips = useTrips();
+  const allTrips = useTrips();
+
+  const trips = allTrips.filter((trip) => trip.status === "active");
+  const completedTrips = allTrips.filter((trip) => trip.status === "completed");
   const openTrip = (tripId) => navigation.navigate("TripDetails", { tripId });
 
   return (
@@ -22,7 +25,9 @@ export default function TripsScreen({ navigation }) {
           <View style={{ flexDirection: "row", gap: 8 }}>
             <PrimaryButton
               title="Past trips"
-              onPress={() => navigation.navigate("PastTrips")}
+              onPress={() =>
+                navigation.navigate("PastTrips", { trips: completedTrips })
+              }
               style={[styles.newButton, { backgroundColor: "white" }]}
             />
             {trips.length ? (

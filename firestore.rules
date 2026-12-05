@@ -5,7 +5,61 @@ service cloud.firestore {
     function signedIn() {
       return request.auth != null;
     }
+match /reviews/{reviewId} {
 
+  allow get, list: if signedIn();
+
+  allow create: if signedIn()
+    && request.resource.data.authorId == request.auth.uid
+    && request.resource.data.recipientId is string
+    && request.resource.data.recipientId != request.auth.uid
+    && request.resource.data.rating is int
+    && request.resource.data.rating >= 1
+    && request.resource.data.rating <= 5
+    && request.resource.data.comment is string;
+
+
+  allow update, delete: if false;
+}
+
+   match /userProfiles/{profileUid} {
+  allow get, list: if signedIn();
+
+  allow create: if signedIn()
+    && request.auth.uid == profileUid
+    && request.resource.data.uid == profileUid;
+
+  allow update: if signedIn()
+    && request.auth.uid == profileUid
+    && request.resource.data.uid == profileUid
+    && request.resource.data.createdAt == resource.data.createdAt
+    && request.resource.data.name is string
+    && request.resource.data.name.size() > 0
+    && request.resource.data.name.size() <= 80
+    && request.resource.data.nameSearch is string
+    && request.resource.data.bio is string
+    && request.resource.data.bio.size() <= 500
+    && request.resource.data.location is map
+    && request.resource.data.location.keys().hasOnly([
+      'city',
+      'country'
+    ])
+    && request.resource.data.location.city is string
+    && request.resource.data.location.country is string
+    && (
+      request.resource.data.photoURL == null
+      || request.resource.data.photoURL is string
+    )
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+      'name',
+      'nameSearch',
+      'bio',
+      'location',
+      'photoURL',
+      'updatedAt'
+    ])
+    && request.resource.data.updatedAt == request.time;
+}
     function validFriendRequestShape(data) {
       return data.keys().hasOnly([
           'fromUid',

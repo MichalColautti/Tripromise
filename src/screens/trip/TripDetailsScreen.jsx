@@ -174,8 +174,15 @@ export default function TripDetailsScreen({ navigation, route }) {
 
             <Pressable
               style={styles.endTripButton}
-              onPress={() => {
-                closeTrip(tripId);
+              onPress={async () => {
+                try {
+                  await closeTrip(tripId);
+                  navigation.navigate("Main", {
+                    screen: "Trips",
+                  });
+                } catch (error) {
+                  setError("Could not end the trip. Please try again.");
+                }
               }}
             >
               <Text style={styles.endTripText}>End trip</Text>

@@ -28,18 +28,3 @@ export function useTrip(tripId) {
 
   return trip;
 }
-
-export function useCompletedTrips() {
-  const { user } = useAuth();
-  const [trips, setTrips] = useState([]);
-
-  useEffect(() => {
-    if (!user?.id) {
-      return undefined;
-    }
-
-    return subscribeTrips(user, setTrips, undefined, "completed");
-  }, [user]);
-
-  return trips;
-}
