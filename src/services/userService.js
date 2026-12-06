@@ -53,26 +53,52 @@ export function subscribeToUserReviews(uid, callback, onError) {
 
   const unsubscribe = onSnapshot(
     reviewsQuery,
-    (snapshot) => {
-      const reviews = snapshot.docs.map((review) => ({
-        id: review.id,
-        ...review.data(),
-      }));
+    async (snapshot) => {
+      try {
+        const reviews = snapshot.docs.map((review) => ({
+          id: review.id,
+          ...review.data(),
+        }));
 
-      callback(reviews);
+        const authorIds = [
+          ...new Set(reviews.map((review) => review.authorId).filter(Boolean)),
+        ];
+
+        const profiles = await Promise.all(
+          authorIds.map(async (authorId) => {
+            const profileRef = doc(db, "userProfiles", authorId);
+            const profileSnap = await getDoc(profileRef);
+
+            return profileSnap.exists()
+              ? { uid: authorId, ...profileSnap.data() }
+              : null;
+          }),
+        );
+
+        const profilesById = Object.fromEntries(
+          profiles.filter(Boolean).map((profile) => [profile.uid, profile]),
+        );
+
+        const reviewsWithAuthors = reviews.map((review) => ({
+          ...review,
+          authorPhotoURL: profilesById[review.authorId]?.photoURL ?? null,
+          authorName: profilesById[review.authorId]?.name ?? "Traveler",
+          authorId: review.authorId ?? "Traveler",
+        }));
+        callback(reviewsWithAuthors);
+      } catch (error) {
+        console.error("Error fetching review authors:", error);
+        onError?.(error);
+      }
     },
     (error) => {
       console.error("Error listening to user reviews:", error);
-
-      if (onError) {
-        onError(error);
-      }
+      onError?.(error);
     },
   );
 
   return unsubscribe;
 }
-
 export async function syncUserProfile(user) {
   if (!user?.id) return;
 

@@ -24,6 +24,10 @@ export default function PastTripDetailsScreen({ navigation, route }) {
   const { tripId } = route.params;
   const { user } = useAuth();
   const trip = useTrip(tripId);
+  const activeMembers = trip.members.filter((member) =>
+    trip.activeMemberIds?.includes(member.id),
+  );
+  trip.members = activeMembers;
   const [selectedMember, setSelectedMember] = useState(null);
   if (!trip) {
     return (
@@ -132,11 +136,11 @@ export default function PastTripDetailsScreen({ navigation, route }) {
 
           navigation.navigate("AddReview", {
             userId: user.id,
-            userName: member.name,
             tripId: trip.id,
             tripName: trip.name,
             tripDestination: trip.destination,
             memberId: member.id,
+            memberName: member.name,
           });
         }}
       />

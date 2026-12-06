@@ -20,6 +20,7 @@ import {
 import BrandHeader from "../components/BrandHeader";
 import ScreenHeader from "../components/ScreenHeader";
 import { colors, fonts, spacing } from "../constants/theme";
+import { Pressable } from "react-native";
 function RatingStars({ rating }) {
   return (
     <View style={styles.stars}>
@@ -308,18 +309,27 @@ export default function ProfileScreen({ navigation, route }) {
               return (
                 <Card key={review.id} style={styles.reviewCard}>
                   <View style={styles.reviewTop}>
-                    {review.authorPhotoURL ? (
-                      <Image
-                        source={{ uri: review.authorPhotoURL }}
-                        style={styles.reviewAvatar}
-                      />
-                    ) : (
-                      <View style={styles.reviewAvatar}>
-                        <Text style={styles.reviewAvatarText}>
-                          {authorName.charAt(0).toUpperCase()}
-                        </Text>
-                      </View>
-                    )}
+                    <Pressable
+                      onPress={() =>
+                        navigation.navigate("UserProfile", {
+                          userId: review.authorId,
+                          showBackButton: true,
+                        })
+                      }
+                    >
+                      {review.authorPhotoURL ? (
+                        <Image
+                          source={{ uri: review.authorPhotoURL }}
+                          style={styles.reviewAvatar}
+                        />
+                      ) : (
+                        <View style={styles.reviewAvatar}>
+                          <Text style={styles.reviewAvatarText}>
+                            {authorName.charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                      )}
+                    </Pressable>
 
                     <View style={styles.reviewAuthor}>
                       <Text style={styles.reviewName}>{authorName}</Text>

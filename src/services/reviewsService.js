@@ -5,6 +5,9 @@ import {
   collection,
   serverTimestamp,
   updateDoc,
+  query,
+  where,
+  getDocs,
 } from "firebase/firestore";
 
 const REVIEWS = "reviews";
@@ -16,13 +19,7 @@ export async function createReview(
   recipientId,
   tripId,
 ) {
-  console.log(authorId);
-  console.log(comment);
-  console.log(rating);
-  console.log(recipientId);
-  console.log(tripId);
   const reviewRef = doc(collection(db, REVIEWS));
-
   const review = {
     authorId,
     comment,
@@ -46,4 +43,28 @@ export async function updateReview(reviewId, comment, rating) {
     rating,
     updatedAt: serverTimestamp(),
   });
+}
+
+export async function checkIfExistReview(authorId, recipientId, tripId) {
+  const reviewsRef = collection(db, REVIEWS);
+
+  const reviewsQuery = query(
+    reviewsRef,
+    where("recipientId", "==", recipientId),
+    where("authorId", "==", authorId),
+    where("tripId", "==", tripId),
+  );
+  const snapshot = await getDocs(reviewsQuery);
+
+  if (snapshot.empty) {
+    return null;
+  }
+
+  const review = snapshot.docs[0];
+
+  return {
+    id: review.id,
+    comment: review.data().comment,
+    rating: review.data().rating,
+  };
 }
