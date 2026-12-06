@@ -13,7 +13,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import ChatConversation from "../components/ChatConversation";
 import BrandHeader from "../components/BrandHeader";
 import { colors, fonts } from "../constants/theme";
-import { createFriendChat, recentConversations, tripChats } from "../data/mockChats";
+import {
+  createFriendChat,
+  recentConversations,
+  tripChats,
+} from "../data/mockChats";
 import useAuth from "../hooks/useAuth";
 import {
   respondToFriendRequest as updateFriendRequest,
@@ -59,8 +63,8 @@ function TripChatCard({ chat, onPress }) {
   );
 }
 
-function FriendAvatar({ initials, large = false, request = false }) {
-  return (
+function FriendAvatar({ initials, large = false, request = false, onPress }) {
+  const avatar = (
     <View
       style={[
         styles.friendAvatar,
@@ -79,14 +83,31 @@ function FriendAvatar({ initials, large = false, request = false }) {
       </Text>
     </View>
   );
-}
 
+  if (onPress) {
+    return (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel="View profile"
+        style={({ pressed }) => pressed && { opacity: 0.7 }}
+      >
+        {avatar}
+      </Pressable>
+    );
+  }
+
+  return avatar;
+}
 function RecentConversationCard({ conversation, onPress }) {
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.conversationCard, pressed && styles.pressedCard]}
+      style={({ pressed }) => [
+        styles.conversationCard,
+        pressed && styles.pressedCard,
+      ]}
     >
       <FriendAvatar initials={conversation.initials} />
       <View style={styles.conversationContent}>
@@ -107,18 +128,23 @@ function RecentConversationCard({ conversation, onPress }) {
   );
 }
 
-function OtherFriendCard({ friend, onPress }) {
+function OtherFriendCard({ friend, onPress, onProfilePress }) {
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.otherFriendCard, pressed && styles.pressedCard]}
+      style={({ pressed }) => [
+        styles.otherFriendCard,
+        pressed && styles.pressedCard,
+      ]}
     >
-      <FriendAvatar initials={friend.initials} />
+      <FriendAvatar initials={friend.initials} onPress={onProfilePress} />
+
       <View style={styles.otherFriendContent}>
         <Text style={styles.friendName}>{friend.name}</Text>
         <Text style={styles.friendLocation}>{friend.location}</Text>
       </View>
+
       <View style={styles.messageButton}>
         <Ionicons name="chatbox-outline" size={20} color={colors.link} />
       </View>
@@ -131,6 +157,7 @@ function SuggestedTravelerCard({
   isSending,
   onAddFriend,
   onViewRequest,
+  onProfilePress,
 }) {
   const isPending = traveler.requestStatus === "pending";
   const isAccepted = traveler.requestStatus === "accepted";
@@ -139,7 +166,11 @@ function SuggestedTravelerCard({
 
   return (
     <View style={styles.suggestedCard}>
-      <FriendAvatar initials={traveler.initials} large />
+      <FriendAvatar
+        initials={traveler.initials}
+        large
+        onPress={onProfilePress}
+      />
       <View style={styles.suggestedContent}>
         <Text numberOfLines={1} style={styles.suggestedName}>
           {traveler.name}
@@ -257,14 +288,13 @@ export default function ChatsScreen({ navigation }) {
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
-      setActiveTab("Trips");
-      setCurrentView("chats");
-      setSelectedChat(null);
-      navigation.setParams({ hideTabBar: false });
+      navigation.setParams({
+        hideTabBar: currentView !== "chats",
+      });
     });
 
     return unsubscribe;
-  }, [navigation]);
+  }, [navigation, currentView]);
 
   useEffect(() => {
     if (!user?.id) {
@@ -307,21 +337,24 @@ export default function ChatsScreen({ navigation }) {
     if (currentView !== "addFriends" || !user?.id) return undefined;
 
     let isActive = true;
-    const timeout = setTimeout(async () => {
-      setSearchError("");
-      setIsLoadingTravelers(true);
-      try {
-        const results = await searchUsers(user.id, searchQuery);
-        if (isActive) setTravelerResults(results);
-      } catch {
-        if (isActive) {
-          setTravelerResults([]);
-          setSearchError("Couldn’t load travelers. Please try again.");
+    const timeout = setTimeout(
+      async () => {
+        setSearchError("");
+        setIsLoadingTravelers(true);
+        try {
+          const results = await searchUsers(user.id, searchQuery);
+          if (isActive) setTravelerResults(results);
+        } catch {
+          if (isActive) {
+            setTravelerResults([]);
+            setSearchError("Couldn’t load travelers. Please try again.");
+          }
+        } finally {
+          if (isActive) setIsLoadingTravelers(false);
         }
-      } finally {
-        if (isActive) setIsLoadingTravelers(false);
-      }
-    }, searchQuery.trim() ? 300 : 0);
+      },
+      searchQuery.trim() ? 300 : 0,
+    );
 
     return () => {
       isActive = false;
@@ -338,13 +371,17 @@ export default function ChatsScreen({ navigation }) {
       const requestStatus = await createFriendRequest(user.id, travelerId);
       setTravelerResults((currentResults) =>
         currentResults.map((traveler) =>
-          traveler.id === travelerId ? { ...traveler, requestStatus } : traveler,
+          traveler.id === travelerId
+            ? { ...traveler, requestStatus }
+            : traveler,
         ),
       );
     } catch {
       setSearchError("Couldn’t send the friend request. Please try again.");
     } finally {
-      setSendingIds((currentIds) => currentIds.filter((id) => id !== travelerId));
+      setSendingIds((currentIds) =>
+        currentIds.filter((id) => id !== travelerId),
+      );
     }
   };
 
@@ -356,29 +393,36 @@ export default function ChatsScreen({ navigation }) {
     } catch {
       setRelationshipError("Couldn’t update this request. Please try again.");
     } finally {
-      setRespondingIds((currentIds) => currentIds.filter((id) => id !== requestId));
+      setRespondingIds((currentIds) =>
+        currentIds.filter((id) => id !== requestId),
+      );
     }
   };
 
   return (
     <SafeAreaView
-      edges={currentView === "chats" || currentView === "chat" ? ["top"] : ["top", "bottom"]}
+      edges={
+        currentView === "chats" || currentView === "chat"
+          ? ["top"]
+          : ["top", "bottom"]
+      }
       style={styles.safeArea}
     >
       {currentView !== "chat" ? (
-        <View style={styles.brandHeader}>
-          <Text style={styles.brand}>Tripromise</Text>
-        </View>
+        <BrandHeader
+          showMenu={
+            currentView !== "friendRequests" && currentView !== "addFriends"
+          }
+        />
       ) : null}
-      <BrandHeader
-        showMenu={
-          currentView !== "friendRequests" && currentView !== "addFriends"
-        }
-      />
 
       {currentView === "chat" ? (
         selectedChat ? (
-          <ChatConversation key={selectedChat.id} chat={selectedChat} onBack={returnToChats} />
+          <ChatConversation
+            key={selectedChat.id}
+            chat={selectedChat}
+            onBack={returnToChats}
+          />
         ) : null
       ) : currentView === "addFriends" ? (
         <>
@@ -399,7 +443,11 @@ export default function ChatsScreen({ navigation }) {
           </Text>
 
           <View style={styles.searchBox}>
-            <Ionicons name="search-outline" size={22} color={colors.textMuted} />
+            <Ionicons
+              name="search-outline"
+              size={22}
+              color={colors.textMuted}
+            />
             <TextInput
               accessibilityLabel="Search by name"
               autoCorrect={false}
@@ -418,7 +466,9 @@ export default function ChatsScreen({ navigation }) {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <Text style={styles.suggestedSectionTitle}>Travelers on Tripromise</Text>
+            <Text style={styles.suggestedSectionTitle}>
+              Travelers on Tripromise
+            </Text>
             <Text style={styles.suggestedSectionSubtitle}>
               Registered users
             </Text>
@@ -436,6 +486,11 @@ export default function ChatsScreen({ navigation }) {
                     isSending={sendingIds.includes(traveler.id)}
                     onAddFriend={sendFriendRequest}
                     onViewRequest={() => openSubview("friendRequests")}
+                    onProfilePress={() =>
+                      navigation.navigate("UserProfile", {
+                        userId: traveler.id,
+                      })
+                    }
                   />
                 ))
               ) : (
@@ -491,7 +546,8 @@ export default function ChatsScreen({ navigation }) {
                   ))}
                 </View>
                 <Text style={styles.requestFooter}>
-                  Accept requests to share plans and messages with your new travel friends.
+                  Accept requests to share plans and messages with your new
+                  travel friends.
                 </Text>
               </>
             ) : (
@@ -525,7 +581,12 @@ export default function ChatsScreen({ navigation }) {
                   onPress={() => setActiveTab(tab)}
                   style={[styles.tab, selected && styles.selectedTab]}
                 >
-                  <Text style={[styles.tabLabel, selected && styles.selectedTabLabel]}>
+                  <Text
+                    style={[
+                      styles.tabLabel,
+                      selected && styles.selectedTabLabel,
+                    ]}
+                  >
                     {tab}
                   </Text>
                 </Pressable>
@@ -543,7 +604,11 @@ export default function ChatsScreen({ navigation }) {
                 <Text style={styles.sectionLabel}>Trip groups</Text>
                 <View style={styles.chatList}>
                   {tripChats.map((chat) => (
-                    <TripChatCard key={chat.id} chat={chat} onPress={() => openChat(chat, "trip")} />
+                    <TripChatCard
+                      key={chat.id}
+                      chat={chat}
+                      onPress={() => openChat(chat, "trip")}
+                    />
                   ))}
                 </View>
                 <View style={styles.infoBanner}>
@@ -561,7 +626,11 @@ export default function ChatsScreen({ navigation }) {
                   style={styles.requestsBanner}
                 >
                   <View style={styles.requestsIcon}>
-                    <Ionicons name="person-add-outline" size={20} color={colors.link} />
+                    <Ionicons
+                      name="person-add-outline"
+                      size={20}
+                      color={colors.link}
+                    />
                   </View>
                   <View style={styles.requestsContent}>
                     <Text style={styles.requestsTitle}>Friend requests</Text>
@@ -572,14 +641,22 @@ export default function ChatsScreen({ navigation }) {
                     </Text>
                   </View>
                   <View style={styles.requestCount}>
-                    <Text style={styles.requestCountText}>{friendRequests.length}</Text>
+                    <Text style={styles.requestCountText}>
+                      {friendRequests.length}
+                    </Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={20} color={colors.link} />
+                  <Ionicons
+                    name="chevron-forward"
+                    size={20}
+                    color={colors.link}
+                  />
                 </Pressable>
 
                 <View style={styles.friendsSection}>
                   <View style={styles.sectionTitleRow}>
-                    <Text style={styles.friendsSectionTitle}>Recent conversations</Text>
+                    <Text style={styles.friendsSectionTitle}>
+                      Recent conversations
+                    </Text>
                     <Text style={styles.seeAll}>See all</Text>
                   </View>
                   <View style={styles.friendsList}>
@@ -594,7 +671,12 @@ export default function ChatsScreen({ navigation }) {
                 </View>
 
                 <View style={styles.friendsSection}>
-                  <Text style={[styles.friendsSectionTitle, styles.otherFriendsTitle]}>
+                  <Text
+                    style={[
+                      styles.friendsSectionTitle,
+                      styles.otherFriendsTitle,
+                    ]}
+                  >
                     Other friends
                   </Text>
                   <View style={styles.friendsList}>
@@ -603,7 +685,14 @@ export default function ChatsScreen({ navigation }) {
                         <OtherFriendCard
                           key={friend.id}
                           friend={friend}
-                          onPress={() => openChat(createFriendChat(friend), "friend")}
+                          onPress={() =>
+                            openChat(createFriendChat(friend), "friend")
+                          }
+                          onProfilePress={() =>
+                            navigation.navigate("UserProfile", {
+                              userId: friend.id,
+                            })
+                          }
                         />
                       ))
                     ) : (

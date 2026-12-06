@@ -12,33 +12,61 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 import Avatar from "./Avatar";
 import { colors, fonts } from "../constants/theme";
+import { useNavigation } from "@react-navigation/native";
 
 function ChatMenu({ chat, isMuted, onMute, onClose, onBack, onShowDialog }) {
+  const navigation = useNavigation();
   const isGroup = chat.kind === "trip";
   const actions = isGroup
     ? [
         { label: "Trip details", icon: "map-outline", action: "details" },
-        { label: "Participants", icon: "people-outline", action: "participants" },
+        {
+          label: "Participants",
+          icon: "people-outline",
+          action: "participants",
+        },
         {
           label: isMuted ? "Unmute notifications" : "Mute notifications",
           icon: isMuted ? "notifications-outline" : "notifications-off-outline",
           action: "mute",
         },
-        { label: "Leave chat", icon: "exit-outline", action: "leave", destructive: true },
+        {
+          label: "Leave chat",
+          icon: "exit-outline",
+          action: "leave",
+          destructive: true,
+        },
       ]
     : [
-        { label: "View profile", icon: "person-circle-outline", action: "profile" },
+        {
+          label: "View profile",
+          icon: "person-circle-outline",
+          action: "profile",
+        },
         {
           label: isMuted ? "Unmute notifications" : "Mute notifications",
           icon: isMuted ? "notifications-outline" : "notifications-off-outline",
           action: "mute",
         },
-        { label: "Block user", icon: "ban-outline", action: "block", destructive: true },
-        { label: "Report user", icon: "flag-outline", action: "report", destructive: true },
+        {
+          label: "Block user",
+          icon: "ban-outline",
+          action: "block",
+          destructive: true,
+        },
+        {
+          label: "Report user",
+          icon: "flag-outline",
+          action: "report",
+          destructive: true,
+        },
       ];
 
   const runAction = (action) => {
@@ -57,12 +85,15 @@ function ChatMenu({ chat, isMuted, onMute, onClose, onBack, onShowDialog }) {
     if (action === "participants") {
       onShowDialog({
         title: "Participants",
-        message: (chat.participantNames || []).join("\n") || "No participants yet.",
+        message:
+          (chat.participantNames || []).join("\n") || "No participants yet.",
       });
       return;
     }
     if (action === "profile") {
-      onShowDialog({ title: chat.name, message: "Friend profile" });
+      navigation.navigate("UserProfile", {
+        userId: chat.id,
+      });
       return;
     }
     if (action === "leave") {
@@ -76,13 +107,17 @@ function ChatMenu({ chat, isMuted, onMute, onClose, onBack, onShowDialog }) {
       });
       return;
     }
-    const title = action === "block" ? `Block ${chat.name}?` : `Report ${chat.name}?`;
+    const title =
+      action === "block" ? `Block ${chat.name}?` : `Report ${chat.name}?`;
     onShowDialog({
       title,
       message: "This action is a demo and won’t be sent.",
       actions: [
         { label: "Cancel", variant: "secondary" },
-        { label: action === "block" ? "Block" : "Report", variant: "destructive" },
+        {
+          label: action === "block" ? "Block" : "Report",
+          variant: "destructive",
+        },
       ],
     });
   };
@@ -111,7 +146,10 @@ function ChatMenu({ chat, isMuted, onMute, onClose, onBack, onShowDialog }) {
               color={item.destructive ? colors.error : colors.textMuted}
             />
             <Text
-              style={[styles.menuLabel, item.destructive && styles.destructiveLabel]}
+              style={[
+                styles.menuLabel,
+                item.destructive && styles.destructiveLabel,
+              ]}
             >
               {item.label}
             </Text>
@@ -126,15 +164,36 @@ function Message({ message, kind }) {
   const mine = Boolean(message.mine);
   return (
     <View
-      style={[styles.messageRow, mine ? styles.messageRowMine : styles.messageRowOther]}
+      style={[
+        styles.messageRow,
+        mine ? styles.messageRowMine : styles.messageRowOther,
+      ]}
     >
-      {!mine && kind === "trip" ? <Avatar name={message.sender} size={30} /> : null}
-      <View style={[styles.messageColumn, mine ? styles.mineColumn : styles.otherColumn]}>
-        {!mine && kind === "trip" ? <Text style={styles.senderName}>{message.sender}</Text> : null}
-        <View style={[styles.bubble, mine ? styles.ownBubble : styles.incomingBubble]}>
-          <Text style={[styles.messageText, mine && styles.ownMessageText]}>{message.text}</Text>
+      {!mine && kind === "trip" ? (
+        <Avatar name={message.sender} size={30} />
+      ) : null}
+      <View
+        style={[
+          styles.messageColumn,
+          mine ? styles.mineColumn : styles.otherColumn,
+        ]}
+      >
+        {!mine && kind === "trip" ? (
+          <Text style={styles.senderName}>{message.sender}</Text>
+        ) : null}
+        <View
+          style={[
+            styles.bubble,
+            mine ? styles.ownBubble : styles.incomingBubble,
+          ]}
+        >
+          <Text style={[styles.messageText, mine && styles.ownMessageText]}>
+            {message.text}
+          </Text>
         </View>
-        <Text style={[styles.messageTime, mine && styles.ownMessageTime]}>{message.time}</Text>
+        <Text style={[styles.messageTime, mine && styles.ownMessageTime]}>
+          {message.time}
+        </Text>
       </View>
     </View>
   );
@@ -142,6 +201,7 @@ function Message({ message, kind }) {
 
 export default function ChatConversation({ chat, onBack }) {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
   const [messages, setMessages] = useState(chat.messages || []);
   const [draft, setDraft] = useState("");
   const [menuVisible, setMenuVisible] = useState(false);
@@ -185,11 +245,16 @@ export default function ChatConversation({ chat, onBack }) {
   const scrollToLatestMessage = (_contentWidth, contentHeight) => {
     const scroll = () => {
       if (Platform.OS === "web") {
-        listRef.current?.getScrollResponder?.()?.scrollToEnd({ animated: true });
+        listRef.current
+          ?.getScrollResponder?.()
+          ?.scrollToEnd({ animated: true });
         return;
       }
       if (Platform.OS === "android" && typeof contentHeight === "number") {
-        listRef.current?.scrollToOffset({ offset: contentHeight, animated: true });
+        listRef.current?.scrollToOffset({
+          offset: contentHeight,
+          animated: true,
+        });
         return;
       }
       listRef.current?.scrollToEnd({ animated: true });
@@ -212,16 +277,24 @@ export default function ChatConversation({ chat, onBack }) {
       hour: "numeric",
       minute: "2-digit",
     }).format(new Date());
-    setMessages((current) => [...current, { id: `${Date.now()}`, text, time, mine: true }]);
+    setMessages((current) => [
+      ...current,
+      { id: `${Date.now()}`, text, time, mine: true },
+    ]);
     setDraft("");
   };
 
-  const insertEmoji = () => setDraft((current) => `${current}${current ? " " : ""}😊`);
+  const insertEmoji = () =>
+    setDraft((current) => `${current}${current ? " " : ""}😊`);
 
   return (
     <SafeAreaView edges={["bottom"]} style={styles.safeArea}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "android" || Platform.OS === "ios" ? "padding" : "height"}
+        behavior={
+          Platform.OS === "android" || Platform.OS === "ios"
+            ? "padding"
+            : "height"
+        }
         keyboardVerticalOffset={Platform.OS === "android" ? insets.top : 0}
         style={styles.keyboardView}
       >
@@ -239,14 +312,24 @@ export default function ChatConversation({ chat, onBack }) {
               <Ionicons name="people-outline" size={22} color={colors.link} />
             </View>
           ) : (
-            <Avatar name={chat.name} size={42} />
+            <Avatar
+              name={chat.name}
+              size={42}
+              onPress={() =>
+                navigation.navigate("UserProfile", {
+                  userId: chat.id,
+                })
+              }
+            />
           )}
           <View style={styles.headerText}>
             <Text numberOfLines={1} style={styles.headerName}>
               {chat.name}
             </Text>
             <Text style={styles.headerSubtitle}>
-              {isGroup ? `${chat.participantCount} participants` : "Tripromise friend"}
+              {isGroup
+                ? `${chat.participantCount} participants`
+                : "Tripromise friend"}
               {isMuted ? " · Muted" : ""}
             </Text>
           </View>
@@ -258,7 +341,11 @@ export default function ChatConversation({ chat, onBack }) {
               onPress={toggleMenu}
               style={styles.headerIconButton}
             >
-              <Ionicons name="ellipsis-vertical" size={21} color={colors.text} />
+              <Ionicons
+                name="ellipsis-vertical"
+                size={21}
+                color={colors.text}
+              />
             </Pressable>
             <Animated.View
               pointerEvents="none"
@@ -281,7 +368,9 @@ export default function ChatConversation({ chat, onBack }) {
             ref={listRef}
             data={messages}
             keyExtractor={(item) => item.id}
-            renderItem={({ item }) => <Message message={item} kind={chat.kind} />}
+            renderItem={({ item }) => (
+              <Message message={item} kind={chat.kind} />
+            )}
             contentContainerStyle={styles.messageList}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -315,7 +404,10 @@ export default function ChatConversation({ chat, onBack }) {
             accessibilityState={{ disabled: !draft.trim() }}
             disabled={!draft.trim()}
             onPress={sendMessage}
-            style={[styles.sendButton, !draft.trim() && styles.sendButtonDisabled]}
+            style={[
+              styles.sendButton,
+              !draft.trim() && styles.sendButtonDisabled,
+            ]}
           >
             <Ionicons name="arrow-up" size={21} color={colors.surface} />
           </Pressable>
@@ -355,16 +447,20 @@ export default function ChatConversation({ chat, onBack }) {
                     onPress={() => runDialogAction(action)}
                     style={({ pressed }) => [
                       styles.dialogButton,
-                      action.variant === "primary" && styles.dialogPrimaryButton,
-                      action.variant === "destructive" && styles.dialogDestructiveButton,
+                      action.variant === "primary" &&
+                        styles.dialogPrimaryButton,
+                      action.variant === "destructive" &&
+                        styles.dialogDestructiveButton,
                       pressed && styles.dialogButtonPressed,
                     ]}
                   >
                     <Text
                       style={[
                         styles.dialogButtonLabel,
-                        action.variant === "primary" && styles.dialogPrimaryLabel,
-                        action.variant === "destructive" && styles.dialogDestructiveLabel,
+                        action.variant === "primary" &&
+                          styles.dialogPrimaryLabel,
+                        action.variant === "destructive" &&
+                          styles.dialogDestructiveLabel,
                       ]}
                     >
                       {action.label}
@@ -459,11 +555,25 @@ const styles = StyleSheet.create({
   messageColumn: { maxWidth: "82%" },
   mineColumn: { alignItems: "flex-end" },
   otherColumn: { alignItems: "flex-start" },
-  senderName: { marginBottom: 4, paddingLeft: 2, color: colors.textMuted, fontFamily: fonts.semiBold, fontSize: 10 },
+  senderName: {
+    marginBottom: 4,
+    paddingLeft: 2,
+    color: colors.textMuted,
+    fontFamily: fonts.semiBold,
+    fontSize: 10,
+  },
   bubble: { paddingHorizontal: 13, paddingVertical: 10, borderRadius: 17 },
   ownBubble: { borderBottomRightRadius: 5, backgroundColor: colors.primary },
-  incomingBubble: { borderBottomLeftRadius: 5, backgroundColor: colors.surface },
-  messageText: { color: colors.text, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
+  incomingBubble: {
+    borderBottomLeftRadius: 5,
+    backgroundColor: colors.surface,
+  },
+  messageText: {
+    color: colors.text,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 19,
+  },
   ownMessageText: { color: colors.surface },
   messageTime: {
     marginTop: 4,
@@ -485,7 +595,12 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
-  emojiButton: { width: 38, height: 42, alignItems: "center", justifyContent: "center" },
+  emojiButton: {
+    width: 38,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   messageInput: {
     flex: 1,
     maxHeight: 104,
@@ -524,7 +639,13 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 8,
   },
-  menuItem: { minHeight: 48, paddingHorizontal: 15, flexDirection: "row", alignItems: "center", gap: 12 },
+  menuItem: {
+    minHeight: 48,
+    paddingHorizontal: 15,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
   menuItemPressed: { backgroundColor: "#F3F5F4" },
   menuLabel: { color: colors.text, fontFamily: fonts.medium, fontSize: 12 },
   destructiveLabel: { color: colors.error },

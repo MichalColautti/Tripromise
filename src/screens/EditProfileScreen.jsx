@@ -19,7 +19,7 @@ import useAuth from "../hooks/useAuth";
 import * as ImagePicker from "expo-image-picker";
 import { updateUserProfile, uploadProfilePhoto } from "../services/userService";
 import BrandHeader from "../components/BrandHeader";
-
+import ScreenHeader from "../components/ScreenHeader";
 export default function EditProfileScreen({ navigation, route }) {
   const { name, photoURL, city, country, bio } = route.params;
 
@@ -77,19 +77,13 @@ export default function EditProfileScreen({ navigation, route }) {
   };
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
+      <ScreenHeader title="Edit Profile" onBack={() => navigation.goBack()} />
+
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()}>
-            <Ionicons name="arrow-back" size={24} color={colors.text} />
-          </TouchableOpacity>
-
-          <Text style={styles.pageTitle}>Edit Profile</Text>
-        </View>
-
         <TouchableOpacity onPress={pickImage} style={styles.avatarContainer}>
           {selectedImage || photoURL ? (
             <Image

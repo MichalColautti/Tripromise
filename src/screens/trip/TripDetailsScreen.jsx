@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import Avatar from "../../components/Avatar";
@@ -49,7 +49,8 @@ export default function TripDetailsScreen({ navigation, route }) {
   const isOwner = trip.ownerId === user.id;
   const openPolls = trip.polls.filter((poll) => poll.status === "open");
   const closedPolls = trip.polls.filter((poll) => poll.status === "closed");
-  const suggestPoll = trip.polls.find((poll) => poll.id === suggestPollId) ?? null;
+  const suggestPoll =
+    trip.polls.find((poll) => poll.id === suggestPollId) ?? null;
 
   const runPollAction = async (pollId, action) => {
     setBusyPollId(pollId);
@@ -71,7 +72,9 @@ export default function TripDetailsScreen({ navigation, route }) {
       canClose={isOwner}
       busy={busyPollId === poll.id}
       onVote={(optionId) =>
-        runPollAction(poll.id, () => castVote(trip.id, poll.id, optionId, user.id))
+        runPollAction(poll.id, () =>
+          castVote(trip.id, poll.id, optionId, user.id),
+        )
       }
       onSuggest={() => setSuggestPollId(poll.id)}
       onClose={() => runPollAction(poll.id, () => closePoll(trip.id, poll.id))}
@@ -86,7 +89,9 @@ export default function TripDetailsScreen({ navigation, route }) {
         <View style={styles.hero}>
           <TripCover cover={trip.cover} size={88} />
           <Text style={styles.name}>{trip.name}</Text>
-          {trip.description ? <Text style={styles.description}>{trip.description}</Text> : null}
+          {trip.description ? (
+            <Text style={styles.description}>{trip.description}</Text>
+          ) : null}
         </View>
 
         <View style={styles.card}>
@@ -111,7 +116,8 @@ export default function TripDetailsScreen({ navigation, route }) {
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {trip.polls.length === 0 ? (
           <Text style={styles.emptyText}>
-            No votes yet. Start one to decide on dates, places to stay or anything else.
+            No votes yet. Start one to decide on dates, places to stay or
+            anything else.
           </Text>
         ) : (
           <View style={styles.polls}>
@@ -121,25 +127,44 @@ export default function TripDetailsScreen({ navigation, route }) {
         )}
 
         <View style={styles.sectionHeader}>
-          <SectionLabel style={styles.flatLabel}>People · {trip.members.length}</SectionLabel>
+          <SectionLabel style={styles.flatLabel}>
+            People · {trip.members.length}
+          </SectionLabel>
           <TextLink
             title="+ Invite friends"
-            onPress={() => navigation.navigate("InviteFriends", { tripId: trip.id })}
+            onPress={() =>
+              navigation.navigate("InviteFriends", { tripId: trip.id })
+            }
           />
         </View>
         <View style={styles.card}>
           {trip.members.map((member) => (
-            <View key={member.id} style={styles.member}>
+            <Pressable
+              key={member.id}
+              onPress={() =>
+                navigation.navigate("UserProfile", {
+                  userId: member.id,
+                  showBackButton: true,
+                })
+              }
+              style={styles.member}
+              accessibilityRole="button"
+            >
               <Avatar name={member.name} muted={member.role === "invited"} />
+
               <Text numberOfLines={1} style={styles.memberName}>
                 {member.id === user.id ? `${member.name} (you)` : member.name}
               </Text>
+
               <Text
-                style={[styles.role, member.role === "invited" && styles.invitedRole]}
+                style={[
+                  styles.role,
+                  member.role === "invited" && styles.invitedRole,
+                ]}
               >
                 {ROLE_LABELS[member.role]}
               </Text>
-            </View>
+            </Pressable>
           ))}
         </View>
       </ScrollView>
