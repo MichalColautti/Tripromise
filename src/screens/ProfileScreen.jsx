@@ -12,7 +12,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Card from "../components/Card";
-import { colors, fonts } from "../constants/theme";
 import useAuth from "../hooks/useAuth";
 import {
   subscribeToUserData,
@@ -20,6 +19,7 @@ import {
 } from "../services/userService";
 import BrandHeader from "../components/BrandHeader";
 import ScreenHeader from "../components/ScreenHeader";
+import { colors, fonts, spacing } from "../constants/theme";
 function RatingStars({ rating }) {
   return (
     <View style={styles.stars}>
@@ -355,10 +355,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#F3F5F4",
   },
   content: {
-    padding: 20,
-    paddingTop: 30,
-    paddingBottom: 40,
+    paddingHorizontal: 24,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xxl,
   },
+
   loadingContainer: {
     flex: 1,
     justifyContent: "center",

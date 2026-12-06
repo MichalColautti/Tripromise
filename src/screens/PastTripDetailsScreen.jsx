@@ -131,9 +131,12 @@ export default function PastTripDetailsScreen({ navigation, route }) {
           setSelectedMember(null);
 
           navigation.navigate("AddReview", {
-            userId: member.id,
+            userId: user.id,
             userName: member.name,
             tripId: trip.id,
+            tripName: trip.name,
+            tripDestination: trip.destination,
+            memberId: member.id,
           });
         }}
       />

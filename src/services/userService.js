@@ -95,6 +95,7 @@ export async function syncUserProfile(user) {
       country: "",
       city: "",
     };
+    profileData.email = "";
     profileData.photoURL = null;
     profileData.countries = [];
     profileData.tripsCount = 0;
