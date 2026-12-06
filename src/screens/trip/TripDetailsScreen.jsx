@@ -18,6 +18,7 @@ import {
   castVote,
   closePoll,
   createCustomPoll,
+  closeTrip,
 } from "../../services/tripService";
 import NewPollSheet from "./NewPollSheet";
 import SuggestOptionSheet from "./SuggestOptionSheet";
@@ -167,6 +168,31 @@ export default function TripDetailsScreen({ navigation, route }) {
             </Pressable>
           ))}
         </View>
+        {isOwner && (
+          <View style={styles.tripManagement}>
+            <Text style={styles.managementLabel}>TRIP MANAGEMENT</Text>
+
+            <Pressable
+              style={styles.endTripButton}
+              onPress={async () => {
+                try {
+                  await closeTrip(tripId);
+                  navigation.navigate("Main", {
+                    screen: "Trips",
+                  });
+                } catch (error) {
+                  setError("Could not end the trip. Please try again.");
+                }
+              }}
+            >
+              <Text style={styles.endTripText}>End trip</Text>
+            </Pressable>
+
+            <Text style={styles.managementDescription}>
+              End this trip for all participants.
+            </Text>
+          </View>
+        )}
       </ScrollView>
 
       {suggestPoll ? (
@@ -275,5 +301,35 @@ const styles = StyleSheet.create({
   },
   invitedRole: {
     color: colors.textMuted,
+  },
+  tripManagement: {
+    marginTop: spacing.xxl,
+    paddingTop: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    gap: 12,
+  },
+  managementLabel: {
+    color: colors.textMuted,
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    letterSpacing: 0.8,
+  },
+  endTripButton: {
+    padding: 14,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: colors.error,
+    borderRadius: 12,
+  },
+  endTripText: {
+    color: colors.error,
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+  },
+  managementDescription: {
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+    fontSize: 12,
   },
 });

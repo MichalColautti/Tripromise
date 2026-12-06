@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 
-import { getTrip, subscribeTrip, subscribeTrips } from "../services/tripService";
+import {
+  getTrip,
+  subscribeTrip,
+  subscribeTrips,
+} from "../services/tripService";
 import useAuth from "./useAuth";
 
 export function useTrips() {

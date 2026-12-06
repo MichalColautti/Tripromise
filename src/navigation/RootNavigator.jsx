@@ -12,6 +12,9 @@ import TripDetailsScreen from "../screens/trip/TripDetailsScreen";
 import MainTabNavigator from "./MainTabNavigator";
 import EditProfileScreen from "../screens/EditProfileScreen";
 import ProfileScreen from "../screens/ProfileScreen";
+import PastTripsScreen from "../screens/PastTripsScreen";
+import PastTripDetailsScreen from "../screens/PastTripDetailsScreen";
+
 const Stack = createNativeStackNavigator();
 
 const screenOptions = {
@@ -29,12 +32,17 @@ export default function RootNavigator() {
           <Stack.Screen name="Main" component={MainTabNavigator} />
           <Stack.Screen name="TripDetails" component={TripDetailsScreen} />
           <Stack.Screen
+            name="PastTripDetails"
+            component={PastTripDetailsScreen}
+          />
+          <Stack.Screen
             name="InviteFriends"
             component={InviteFriendsScreen}
             options={{ presentation: "modal" }}
           />
           <Stack.Screen name="UserProfile" component={ProfileScreen} />
           <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+          <Stack.Screen name="PastTrips" component={PastTripsScreen} />
         </>
       ) : (
         <>

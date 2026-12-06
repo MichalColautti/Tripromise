@@ -13,7 +13,9 @@ const POLL_ICONS = {
 };
 
 export function getOptionLabel(poll, option) {
-  return poll.type === "dates" ? formatDateRange(option.startDate, option.endDate) : option.label;
+  return poll.type === "dates"
+    ? formatDateRange(option.startDate, option.endDate)
+    : option.label;
 }
 
 export default function PollCard({
@@ -26,9 +28,13 @@ export default function PollCard({
   onClose,
 }) {
   const closed = poll.status === "closed";
-  const totalVoters = new Set(poll.options.flatMap((option) => option.voterIds)).size;
+  const totalVoters = new Set(poll.options.flatMap((option) => option.voterIds))
+    .size;
   const leader = getLeadingOption(poll);
-  const maxVotes = Math.max(1, ...poll.options.map((option) => option.voterIds.length));
+  const maxVotes = Math.max(
+    1,
+    ...poll.options.map((option) => option.voterIds.length),
+  );
   const hint = closed
     ? "Voting closed"
     : poll.allowMultiple
@@ -39,7 +45,11 @@ export default function PollCard({
     <View style={styles.card}>
       <View style={styles.header}>
         <View style={styles.iconWrap}>
-          <Ionicons name={POLL_ICONS[poll.type]} size={18} color={colors.link} />
+          <Ionicons
+            name={POLL_ICONS[poll.type]}
+            size={18}
+            color={colors.link}
+          />
         </View>
         <View style={styles.headerText}>
           <Text style={styles.question}>{poll.question}</Text>
@@ -61,7 +71,11 @@ export default function PollCard({
               accessibilityState={{ checked: voted, disabled: closed || busy }}
               disabled={closed || busy}
               onPress={() => onVote(option.id)}
-              style={[styles.option, voted && styles.votedOption, winner && styles.winnerOption]}
+              style={[
+                styles.option,
+                voted && styles.votedOption,
+                winner && styles.winnerOption,
+              ]}
             >
               <View
                 style={[
@@ -101,7 +115,10 @@ export default function PollCard({
             <TextLink
               title="Close vote"
               onPress={leader?.voterIds.length ? onClose : undefined}
-              textStyle={[styles.closeText, !leader?.voterIds.length && styles.disabledText]}
+              textStyle={[
+                styles.closeText,
+                !leader?.voterIds.length && styles.disabledText,
+              ]}
             />
           ) : null}
         </View>
