@@ -6,6 +6,7 @@ import {
   StyleSheet,
   View,
   ActivityIndicator,
+  Modal,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, fonts, spacing } from "../constants/theme";
@@ -132,7 +133,13 @@ export default function AddReviewScreen({ navigation, route }) {
           style={styles.newButton}
         />
       </ScrollView>
-      {existingReview && !editing && (
+      <Modal
+        visible={existingReview && !editing}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => navigation.goBack()}
+      >
         <View style={styles.existingReviewOverlay}>
           <View style={styles.existingReviewBox}>
             <Ionicons
@@ -156,7 +163,7 @@ export default function AddReviewScreen({ navigation, route }) {
             />
           </View>
         </View>
-      )}
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -245,19 +252,21 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   existingReviewOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    flex: 1,
     justifyContent: "center",
     alignItems: "center",
     padding: spacing.lg,
-    backgroundColor: "rgba(0, 0, 0, 0.15)",
-    zIndex: 10,
+    backgroundColor: "rgba(0, 0, 0, 0.4)",
   },
+
   existingReviewBox: {
-    width: "40%",
-    backgroundColor: "rgba(255, 255, 255, 0.88)",
+    width: "100%",
+    maxWidth: 380,
+    backgroundColor: colors.surface,
     borderRadius: 20,
     padding: spacing.lg,
     alignItems: "center",
+    elevation: 8,
   },
   ratingContainer: {
     alignItems: "center",
