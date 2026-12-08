@@ -12,7 +12,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Card from "../components/Card";
-import { colors, fonts } from "../constants/theme";
 import useAuth from "../hooks/useAuth";
 import {
   subscribeToUserData,
@@ -20,6 +19,8 @@ import {
 } from "../services/userService";
 import BrandHeader from "../components/BrandHeader";
 import ScreenHeader from "../components/ScreenHeader";
+import { colors, fonts, spacing } from "../constants/theme";
+import { Pressable } from "react-native";
 function RatingStars({ rating }) {
   return (
     <View style={styles.stars}>
@@ -308,18 +309,27 @@ export default function ProfileScreen({ navigation, route }) {
               return (
                 <Card key={review.id} style={styles.reviewCard}>
                   <View style={styles.reviewTop}>
-                    {review.authorPhotoURL ? (
-                      <Image
-                        source={{ uri: review.authorPhotoURL }}
-                        style={styles.reviewAvatar}
-                      />
-                    ) : (
-                      <View style={styles.reviewAvatar}>
-                        <Text style={styles.reviewAvatarText}>
-                          {authorName.charAt(0).toUpperCase()}
-                        </Text>
-                      </View>
-                    )}
+                    <Pressable
+                      onPress={() =>
+                        navigation.navigate("UserProfile", {
+                          userId: review.authorId,
+                          showBackButton: true,
+                        })
+                      }
+                    >
+                      {review.authorPhotoURL ? (
+                        <Image
+                          source={{ uri: review.authorPhotoURL }}
+                          style={styles.reviewAvatar}
+                        />
+                      ) : (
+                        <View style={styles.reviewAvatar}>
+                          <Text style={styles.reviewAvatarText}>
+                            {authorName.charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                      )}
+                    </Pressable>
 
                     <View style={styles.reviewAuthor}>
                       <Text style={styles.reviewName}>{authorName}</Text>
@@ -355,10 +365,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#F3F5F4",
   },
   content: {
-    padding: 20,
-    paddingTop: 30,
-    paddingBottom: 40,
+    paddingHorizontal: 24,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xxl,
   },
+
   loadingContainer: {
     flex: 1,
     justifyContent: "center",

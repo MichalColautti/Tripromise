@@ -6,7 +6,6 @@ service cloud.firestore {
       return request.auth != null;
     }
 match /reviews/{reviewId} {
-
   allow get, list: if signedIn();
 
   allow create: if signedIn()
@@ -18,8 +17,23 @@ match /reviews/{reviewId} {
     && request.resource.data.rating <= 5
     && request.resource.data.comment is string;
 
+  allow update: if signedIn()
+    && resource.data.authorId == request.auth.uid
+    && request.resource.data.authorId == resource.data.authorId
+    && request.resource.data.recipientId == resource.data.recipientId
+    && request.resource.data.tripId == resource.data.tripId
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+      'comment',
+      'rating',
+      'updatedAt'
+    ])
+    && request.resource.data.rating is int
+    && request.resource.data.rating >= 1
+    && request.resource.data.rating <= 5
+    && request.resource.data.comment is string
+    && request.resource.data.updatedAt == request.time;
 
-  allow update, delete: if false;
+  allow delete: if false;
 }
 
    match /userProfiles/{profileUid} {
@@ -82,49 +96,6 @@ match /reviews/{reviewId} {
         || friendRequestId.matches('^.*_' + request.auth.uid + '$');
     }
 
-    match /userProfiles/{profileUid} {
-      allow get, list: if signedIn();
-
-      allow create: if signedIn()
-        && request.auth.uid == profileUid
-        && request.resource.data.uid == profileUid
-        && request.resource.data.keys().hasOnly([
-          'uid',
-          'name',
-          'nameSearch',
-          'createdAt',
-          'updatedAt'
-        ])
-        && request.resource.data.keys().hasAll([
-          'uid',
-          'name',
-          'nameSearch',
-          'createdAt',
-          'updatedAt'
-        ])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.name.size() <= 80
-        && request.resource.data.nameSearch is string
-        && request.resource.data.nameSearch.size() > 0
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
-
-      allow update: if signedIn()
-        && request.auth.uid == profileUid
-        && request.resource.data.uid == profileUid
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.name.size() <= 80
-        && request.resource.data.nameSearch is string
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name',
-          'nameSearch',
-          'updatedAt'
-        ])
-        && request.resource.data.updatedAt == request.time;
-    }
 
     match /friendRequests/{friendRequestId} {
       allow get: if signedIn()

@@ -1,4 +1,6 @@
-import { Modal, Pressable, StyleSheet, Text } from "react-native";
+import { useEffect, useState } from "react";
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { colors, fonts } from "../constants/theme";
 
 export default function MemberActionMenu({
@@ -8,6 +10,14 @@ export default function MemberActionMenu({
   onViewProfile,
   onAddReview,
 }) {
+  const [displayedMember, setDisplayedMember] = useState(member);
+
+  useEffect(() => {
+    if (member) {
+      setDisplayedMember(member);
+    }
+  }, [member]);
+
   return (
     <Modal
       visible={!!member}
@@ -17,15 +27,21 @@ export default function MemberActionMenu({
     >
       <Pressable style={styles.overlay} onPress={onClose}>
         <Pressable style={styles.menu} onPress={() => {}}>
-          <Text style={styles.title}>{member?.name}</Text>
+          <Text style={styles.title}>{displayedMember?.name}</Text>
 
           <Pressable style={styles.option} onPress={onViewProfile}>
-            <Text style={styles.optionText}>View profile</Text>
+            <View style={styles.optionContent}>
+              <Ionicons name="person-outline" size={20} color={colors.text} />
+              <Text style={styles.optionText}>View profile</Text>
+            </View>
           </Pressable>
 
-          {member && member.id !== userId && (
+          {displayedMember && displayedMember.id !== userId && (
             <Pressable style={styles.option} onPress={onAddReview}>
-              <Text style={styles.optionText}>Add review</Text>
+              <View style={styles.optionContent}>
+                <Ionicons name="star-outline" size={20} color={colors.text} />
+                <Text style={styles.optionText}>Add review</Text>
+              </View>
             </Pressable>
           )}
 
@@ -64,6 +80,11 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderTopWidth: 1,
     borderTopColor: colors.border,
+  },
+  optionContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   optionText: {
     fontFamily: fonts.medium,
