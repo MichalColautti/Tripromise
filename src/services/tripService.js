@@ -6,10 +6,11 @@ import {
   onSnapshot,
   query,
   runTransaction,
-  setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
+import { getTripChatId, tripChatData } from "./chatService";
 import { db } from "./firebase";
 
 const tripsRef = collection(db, "trips");
@@ -90,11 +91,24 @@ async function mutateTrip(tripId, update) {
   });
 }
 
-function mutatePoll(tripId, pollId, update) {
-  return mutateTrip(tripId, (trip) => ({
-    ...trip,
-    polls: trip.polls.map((poll) => (poll.id === pollId ? update(poll) : poll)),
-  }));
+// tylko aktywny członek aktywnego tripu może głosować; wyjątek w callbacku
+// przerywa transakcję (nic nie jest zapisywane)
+function assertCanVote(trip, userId) {
+  if (!trip.activeMemberIds.includes(userId) || trip.status !== "active") {
+    throw new Error("Only trip members can vote.");
+  }
+}
+
+function mutatePoll(tripId, pollId, update, userId) {
+  return mutateTrip(tripId, (trip) => {
+    assertCanVote(trip, userId);
+    return {
+      ...trip,
+      polls: trip.polls.map((poll) =>
+        poll.id === pollId ? update(poll) : poll,
+      ),
+    };
+  });
 }
 
 /* ---------- odczyt ---------- */
@@ -212,7 +226,10 @@ export async function createTrip(user, draft, invitedFriends) {
   });
 
   const { id, ...data } = trip;
-  await setDoc(ref, clean(data));
+  const batch = writeBatch(db);
+  batch.set(ref, clean(data));
+  batch.set(doc(db, "chats", getTripChatId(trip.id)), tripChatData(trip));
+  await batch.commit();
   tripCache.set(trip.id, trip);
   return trip;
 }
@@ -227,13 +244,29 @@ export async function inviteFriends(tripId, friends) {
   });
 }
 
+// czat tripu zakładany/aktualizowany w tej samej transakcji; czatu nie czytamy
+// (zaproszony nie jest jeszcze jego członkiem), merge-set na brakującym dokumencie to create
 export async function acceptInvitation(tripId, userId) {
-  await mutateTrip(tripId, (trip) => ({
-    ...trip,
-    members: trip.members.map((m) =>
-      m.id === userId && m.role === "invited" ? { ...m, role: "member" } : m,
-    ),
-  }));
+  const ref = doc(db, "trips", tripId);
+  const chatRef = doc(db, "chats", getTripChatId(tripId));
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) {
+      throw new Error("Trip not found.");
+    }
+    const trip = fromSnap(snap);
+    if (!trip.members.some((m) => m.id === userId && m.role === "invited")) {
+      return;
+    }
+    const { id, ...next } = withMemberIndexes({
+      ...trip,
+      members: trip.members.map((m) =>
+        m.id === userId ? { ...m, role: "member" } : m,
+      ),
+    });
+    tx.set(ref, clean(next));
+    tx.set(chatRef, tripChatData({ id: tripId, ...next }), { merge: true });
+  });
 }
 
 export async function declineInvitation(tripId, userId) {
@@ -271,17 +304,22 @@ export async function castVote(tripId, pollId, optionId, userId) {
         return option;
       }),
     };
-  });
+  }, userId);
 }
 
-export async function addPollOption(tripId, pollId, value) {
-  await mutatePoll(tripId, pollId, (poll) => ({
-    ...poll,
-    options: [
-      ...poll.options,
-      poll.type === "dates" ? dateOption(value) : textOption(value),
-    ],
-  }));
+export async function addPollOption(tripId, pollId, value, userId) {
+  await mutatePoll(
+    tripId,
+    pollId,
+    (poll) => ({
+      ...poll,
+      options: [
+        ...poll.options,
+        poll.type === "dates" ? dateOption(value) : textOption(value),
+      ],
+    }),
+    userId,
+  );
 }
 
 export async function createCustomPoll(
@@ -289,19 +327,22 @@ export async function createCustomPoll(
   userId,
   { question, options, allowMultiple },
 ) {
-  await mutateTrip(tripId, (trip) => ({
-    ...trip,
-    polls: [
-      ...trip.polls,
-      createPoll({
-        type: "custom",
-        question: question.trim(),
-        allowMultiple,
-        createdBy: userId,
-        options: options.map((label) => textOption(label)),
-      }),
-    ],
-  }));
+  await mutateTrip(tripId, (trip) => {
+    assertCanVote(trip, userId);
+    return {
+      ...trip,
+      polls: [
+        ...trip.polls,
+        createPoll({
+          type: "custom",
+          question: question.trim(),
+          allowMultiple,
+          createdBy: userId,
+          options: options.map((label) => textOption(label)),
+        }),
+      ],
+    };
+  });
 }
 
 export function getLeadingOption(poll) {

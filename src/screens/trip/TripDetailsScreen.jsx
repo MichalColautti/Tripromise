@@ -1,8 +1,17 @@
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, View, Pressable } from "react-native";
+import {
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import Avatar from "../../components/Avatar";
+import IconButton from "../../components/IconButton";
 import PollCard from "../../components/PollCard";
 import ScreenHeader from "../../components/ScreenHeader";
 import SectionLabel from "../../components/SectionLabel";
@@ -13,12 +22,15 @@ import TripInfoRow from "../../components/TripInfoRow";
 import { colors, fonts, spacing } from "../../constants/theme";
 import useAuth from "../../hooks/useAuth";
 import { useTrip } from "../../hooks/useTrips";
+import { getTripChatId } from "../../services/chatService";
 import {
+  acceptInvitation,
   addPollOption,
   castVote,
   closePoll,
   createCustomPoll,
   closeTrip,
+  declineInvitation,
 } from "../../services/tripService";
 import NewPollSheet from "./NewPollSheet";
 import SuggestOptionSheet from "./SuggestOptionSheet";
@@ -37,6 +49,8 @@ export default function TripDetailsScreen({ navigation, route }) {
   const [newPollOpen, setNewPollOpen] = useState(false);
   const [busyPollId, setBusyPollId] = useState(null);
   const [error, setError] = useState(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState(null);
 
   if (!trip) {
     return (
@@ -48,6 +62,11 @@ export default function TripDetailsScreen({ navigation, route }) {
   }
 
   const isOwner = trip.ownerId === user.id;
+  const myRole = trip.members.find((member) => member.id === user.id)?.role;
+  const isInvited = myRole === "invited";
+  const ownerName =
+    trip.members.find((member) => member.id === trip.ownerId)?.name ??
+    "The organizer";
   const openPolls = trip.polls.filter((poll) => poll.status === "open");
   const closedPolls = trip.polls.filter((poll) => poll.status === "closed");
   const suggestPoll =
@@ -65,12 +84,46 @@ export default function TripDetailsScreen({ navigation, route }) {
     }
   };
 
+  const handleAccept = async () => {
+    setInviteBusy(true);
+    setInviteError(null);
+    try {
+      await acceptInvitation(trip.id, user.id);
+    } catch {
+      setInviteError("Could not accept the invitation. Please try again.");
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
+  const handleDecline = () => {
+    // po zapisie user traci prawo odczytu tripu, więc wychodzimy wcześniej
+    const decline = () => {
+      navigation.goBack();
+      declineInvitation(trip.id, user.id).catch(() => {});
+    };
+    const message = `You won't be able to see "${trip.name}" anymore.`;
+
+    // Alert.alert z przyciskami nie działa na webie
+    if (Platform.OS === "web") {
+      if (globalThis.confirm?.(`Decline invitation? ${message}`)) {
+        decline();
+      }
+      return;
+    }
+    Alert.alert("Decline invitation?", message, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Decline", style: "destructive", onPress: decline },
+    ]);
+  };
+
   const renderPoll = (poll) => (
     <PollCard
       key={poll.id}
       poll={poll}
       userId={user.id}
       canClose={isOwner}
+      readOnly={isInvited}
       busy={busyPollId === poll.id}
       onVote={(optionId) =>
         runPollAction(poll.id, () =>
@@ -84,7 +137,27 @@ export default function TripDetailsScreen({ navigation, route }) {
 
   return (
     <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
-      <ScreenHeader title={trip.name} onBack={() => navigation.goBack()} />
+      <ScreenHeader
+        title={trip.name}
+        onBack={() => navigation.goBack()}
+        right={
+          !isInvited ? (
+            <IconButton
+              icon="chatbubbles-outline"
+              accessibilityLabel="Open trip chat"
+              onPress={() =>
+                navigation.navigate("Main", {
+                  screen: "Chats",
+                  params: {
+                    openChatId: getTripChatId(trip.id),
+                    returnToTripId: trip.id,
+                  },
+                })
+              }
+            />
+          ) : null
+        }
+      />
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
@@ -94,6 +167,38 @@ export default function TripDetailsScreen({ navigation, route }) {
             <Text style={styles.description}>{trip.description}</Text>
           ) : null}
         </View>
+
+        {isInvited ? (
+          <View style={styles.inviteBanner}>
+            <Text style={styles.inviteText}>
+              {ownerName} invited you. Accept to join the trip, chat and vote.
+            </Text>
+            {inviteError ? (
+              <Text style={styles.error}>{inviteError}</Text>
+            ) : null}
+            <View style={styles.inviteActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={inviteBusy}
+                onPress={handleAccept}
+                style={[styles.acceptButton, inviteBusy && styles.disabledAction]}
+              >
+                <Text style={styles.acceptButtonLabel}>Accept</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={inviteBusy}
+                onPress={handleDecline}
+                style={[
+                  styles.declineButton,
+                  inviteBusy && styles.disabledAction,
+                ]}
+              >
+                <Text style={styles.declineButtonLabel}>Decline</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
 
         <View style={styles.card}>
           <TripInfoRow
@@ -112,7 +217,9 @@ export default function TripDetailsScreen({ navigation, route }) {
 
         <View style={styles.sectionHeader}>
           <SectionLabel style={styles.flatLabel}>Votes</SectionLabel>
-          <TextLink title="+ New vote" onPress={() => setNewPollOpen(true)} />
+          {!isInvited ? (
+            <TextLink title="+ New vote" onPress={() => setNewPollOpen(true)} />
+          ) : null}
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {trip.polls.length === 0 ? (
@@ -131,12 +238,14 @@ export default function TripDetailsScreen({ navigation, route }) {
           <SectionLabel style={styles.flatLabel}>
             People · {trip.members.length}
           </SectionLabel>
-          <TextLink
-            title="+ Invite friends"
-            onPress={() =>
-              navigation.navigate("InviteFriends", { tripId: trip.id })
-            }
-          />
+          {!isInvited ? (
+            <TextLink
+              title="+ Invite friends"
+              onPress={() =>
+                navigation.navigate("InviteFriends", { tripId: trip.id })
+              }
+            />
+          ) : null}
         </View>
         <View style={styles.card}>
           {trip.members.map((member) => (
@@ -168,7 +277,7 @@ export default function TripDetailsScreen({ navigation, route }) {
             </Pressable>
           ))}
         </View>
-        {isOwner && (
+        {isOwner && !isInvited && (
           <View style={styles.tripManagement}>
             <Text style={styles.managementLabel}>TRIP MANAGEMENT</Text>
 
@@ -199,7 +308,7 @@ export default function TripDetailsScreen({ navigation, route }) {
         <SuggestOptionSheet
           poll={suggestPoll}
           onClose={() => setSuggestPollId(null)}
-          onSubmit={(value) => addPollOption(trip.id, suggestPoll.id, value)}
+          onSubmit={(value) => addPollOption(trip.id, suggestPoll.id, value, user.id)}
         />
       ) : null}
       <NewPollSheet
@@ -226,6 +335,54 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontFamily: fonts.regular,
     fontSize: 14,
+  },
+  inviteBanner: {
+    marginBottom: spacing.lg,
+    padding: 16,
+    gap: 12,
+    borderRadius: 17,
+    backgroundColor: "#D9EEE8",
+  },
+  inviteText: {
+    color: colors.text,
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  inviteActions: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  acceptButton: {
+    flex: 1,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+  },
+  acceptButtonLabel: {
+    color: colors.surface,
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+  },
+  declineButton: {
+    flex: 1,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+  },
+  declineButtonLabel: {
+    color: colors.text,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+  },
+  disabledAction: {
+    opacity: 0.6,
   },
   hero: {
     alignItems: "center",

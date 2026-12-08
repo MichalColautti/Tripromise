@@ -26,6 +26,7 @@ export default function PollCard({
   onVote,
   onSuggest,
   onClose,
+  readOnly = false,
 }) {
   const closed = poll.status === "closed";
   const totalVoters = new Set(poll.options.flatMap((option) => option.voterIds))
@@ -37,9 +38,11 @@ export default function PollCard({
   );
   const hint = closed
     ? "Voting closed"
-    : poll.allowMultiple
-      ? "Pick every option that works for you"
-      : "Pick one option";
+    : readOnly
+      ? "Accept the invite to vote"
+      : poll.allowMultiple
+        ? "Pick every option that works for you"
+        : "Pick one option";
 
   return (
     <View style={styles.card}>
@@ -68,8 +71,11 @@ export default function PollCard({
             <Pressable
               key={option.id}
               accessibilityRole={poll.allowMultiple ? "checkbox" : "radio"}
-              accessibilityState={{ checked: voted, disabled: closed || busy }}
-              disabled={closed || busy}
+              accessibilityState={{
+                checked: voted,
+                disabled: closed || busy || readOnly,
+              }}
+              disabled={closed || busy || readOnly}
               onPress={() => onVote(option.id)}
               style={[
                 styles.option,
@@ -108,7 +114,7 @@ export default function PollCard({
         })}
       </View>
 
-      {!closed ? (
+      {!closed && !readOnly ? (
         <View style={styles.actions}>
           <TextLink title="+ Suggest option" onPress={onSuggest} />
           {canClose ? (

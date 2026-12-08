@@ -120,17 +120,19 @@ export function subscribeMessages(chatId, onChange, onError) {
   );
 }
 
+export function tripChatData(trip) {
+  return {
+    kind: "trip",
+    tripId: trip.id,
+    name: trip.name,
+    memberIds: trip.activeMemberIds,
+  };
+}
+
 export async function syncTripChat(trip) {
-  await setDoc(
-    doc(db, CHATS, getTripChatId(trip.id)),
-    {
-      kind: "trip",
-      tripId: trip.id,
-      name: trip.name,
-      memberIds: trip.activeMemberIds,
-    },
-    { merge: true },
-  );
+  await setDoc(doc(db, CHATS, getTripChatId(trip.id)), tripChatData(trip), {
+    merge: true,
+  });
 }
 
 export async function ensureDirectChat(user, friend) {

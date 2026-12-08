@@ -24,7 +24,10 @@ export function useTrips() {
 export function useTrip(tripId) {
   const [trip, setTrip] = useState(() => getTrip(tripId));
 
-  useEffect(() => subscribeTrip(tripId, setTrip), [tripId]);
+  useEffect(
+    () => subscribeTrip(tripId, setTrip, () => setTrip(null)),
+    [tripId],
+  );
 
   return trip;
 }
