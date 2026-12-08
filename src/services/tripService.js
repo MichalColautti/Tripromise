@@ -90,11 +90,27 @@ async function mutateTrip(tripId, update) {
   });
 }
 
-function mutatePoll(tripId, pollId, update) {
-  return mutateTrip(tripId, (trip) => ({
-    ...trip,
-    polls: trip.polls.map((poll) => (poll.id === pollId ? update(poll) : poll)),
-  }));
+// tylko aktywny członek aktywnego tripu może głosować; wyjątek w callbacku
+// przerywa transakcję (nic nie jest zapisywane)
+// brak pola status = trip sprzed wprowadzenia statusu, traktowany jak aktywny
+function assertCanVote(trip, userId) {
+  const isMember = (trip.activeMemberIds ?? []).includes(userId);
+  const isActive = trip.status === undefined || trip.status === "active";
+  if (!isMember || !isActive) {
+    throw new Error("Only trip members can vote.");
+  }
+}
+
+function mutatePoll(tripId, pollId, update, userId) {
+  return mutateTrip(tripId, (trip) => {
+    assertCanVote(trip, userId);
+    return {
+      ...trip,
+      polls: trip.polls.map((poll) =>
+        poll.id === pollId ? update(poll) : poll,
+      ),
+    };
+  });
 }
 
 /* ---------- odczyt ---------- */
@@ -271,17 +287,22 @@ export async function castVote(tripId, pollId, optionId, userId) {
         return option;
       }),
     };
-  });
+  }, userId);
 }
 
-export async function addPollOption(tripId, pollId, value) {
-  await mutatePoll(tripId, pollId, (poll) => ({
-    ...poll,
-    options: [
-      ...poll.options,
-      poll.type === "dates" ? dateOption(value) : textOption(value),
-    ],
-  }));
+export async function addPollOption(tripId, pollId, value, userId) {
+  await mutatePoll(
+    tripId,
+    pollId,
+    (poll) => ({
+      ...poll,
+      options: [
+        ...poll.options,
+        poll.type === "dates" ? dateOption(value) : textOption(value),
+      ],
+    }),
+    userId,
+  );
 }
 
 export async function createCustomPoll(
@@ -289,19 +310,22 @@ export async function createCustomPoll(
   userId,
   { question, options, allowMultiple },
 ) {
-  await mutateTrip(tripId, (trip) => ({
-    ...trip,
-    polls: [
-      ...trip.polls,
-      createPoll({
-        type: "custom",
-        question: question.trim(),
-        allowMultiple,
-        createdBy: userId,
-        options: options.map((label) => textOption(label)),
-      }),
-    ],
-  }));
+  await mutateTrip(tripId, (trip) => {
+    assertCanVote(trip, userId);
+    return {
+      ...trip,
+      polls: [
+        ...trip.polls,
+        createPoll({
+          type: "custom",
+          question: question.trim(),
+          allowMultiple,
+          createdBy: userId,
+          options: options.map((label) => textOption(label)),
+        }),
+      ],
+    };
+  });
 }
 
 export function getLeadingOption(poll) {
