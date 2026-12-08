@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -94,22 +95,24 @@ export default function TripDetailsScreen({ navigation, route }) {
   };
 
   const handleDecline = () => {
-    Alert.alert(
-      "Decline invitation?",
-      `You won't be able to see "${trip.name}" anymore.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Decline",
-          style: "destructive",
-          onPress: () => {
-            // po zapisie user traci prawo odczytu tripu, więc wychodzimy wcześniej
-            navigation.goBack();
-            declineInvitation(trip.id, user.id).catch(() => {});
-          },
-        },
-      ],
-    );
+    // po zapisie user traci prawo odczytu tripu, więc wychodzimy wcześniej
+    const decline = () => {
+      navigation.goBack();
+      declineInvitation(trip.id, user.id).catch(() => {});
+    };
+    const message = `You won't be able to see "${trip.name}" anymore.`;
+
+    // Alert.alert z przyciskami nie działa na webie
+    if (Platform.OS === "web") {
+      if (globalThis.confirm?.(`Decline invitation? ${message}`)) {
+        decline();
+      }
+      return;
+    }
+    Alert.alert("Decline invitation?", message, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Decline", style: "destructive", onPress: decline },
+    ]);
   };
 
   const renderPoll = (poll) => (
