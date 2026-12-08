@@ -85,10 +85,7 @@ function ChatMenu({ chat, isMuted, onMute, onClose, onBack, onShowDialog }) {
       return;
     }
     if (action === "details") {
-      onShowDialog({
-        title: chat.name,
-        message: chat.details || "Trip details will appear here.",
-      });
+      navigation.navigate("TripDetails", { tripId: chat.tripId });
       return;
     }
     if (action === "participants") {

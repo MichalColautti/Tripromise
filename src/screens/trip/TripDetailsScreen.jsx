@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import Avatar from "../../components/Avatar";
+import IconButton from "../../components/IconButton";
 import PollCard from "../../components/PollCard";
 import ScreenHeader from "../../components/ScreenHeader";
 import SectionLabel from "../../components/SectionLabel";
@@ -21,6 +22,7 @@ import TripInfoRow from "../../components/TripInfoRow";
 import { colors, fonts, spacing } from "../../constants/theme";
 import useAuth from "../../hooks/useAuth";
 import { useTrip } from "../../hooks/useTrips";
+import { getTripChatId } from "../../services/chatService";
 import {
   acceptInvitation,
   addPollOption,
@@ -135,7 +137,27 @@ export default function TripDetailsScreen({ navigation, route }) {
 
   return (
     <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
-      <ScreenHeader title={trip.name} onBack={() => navigation.goBack()} />
+      <ScreenHeader
+        title={trip.name}
+        onBack={() => navigation.goBack()}
+        right={
+          !isInvited ? (
+            <IconButton
+              icon="chatbubbles-outline"
+              accessibilityLabel="Open trip chat"
+              onPress={() =>
+                navigation.navigate("Main", {
+                  screen: "Chats",
+                  params: {
+                    openChatId: getTripChatId(trip.id),
+                    returnToTripId: trip.id,
+                  },
+                })
+              }
+            />
+          ) : null
+        }
+      />
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>

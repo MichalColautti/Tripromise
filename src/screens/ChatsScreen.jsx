@@ -310,8 +310,11 @@ function FriendRequestCard({ request, onAccept, onDecline, isBusy }) {
   );
 }
 
-export default function ChatsScreen({ navigation }) {
+export default function ChatsScreen({ navigation, route }) {
   const { user } = useAuth();
+  const params = route?.params;
+  const openChatId = params?.openChatId;
+  const [returnToTripId, setReturnToTripId] = useState(null);
   const [activeTab, setActiveTab] = useState("Trips");
   const [currentView, setCurrentView] = useState("chats");
   const [selectedChat, setSelectedChat] = useState(null);
@@ -381,7 +384,8 @@ export default function ChatsScreen({ navigation }) {
     navigation.setParams({ hideTabBar: true });
   };
 
-  const openChat = (chat, kind) => {
+  const openChat = (chat, kind, fromTripId = null) => {
+    setReturnToTripId(fromTripId);
     setSelectedChat({ ...chat, kind });
     setCurrentView("chat");
     navigation.setParams({ hideTabBar: true });
@@ -410,6 +414,27 @@ export default function ChatsScreen({ navigation }) {
     setSelectedChat(null);
     navigation.setParams({ hideTabBar: false });
   };
+
+  const leaveChat = () => {
+    const tripId = returnToTripId;
+    returnToChats();
+    if (tripId) {
+      setReturnToTripId(null);
+      navigation.navigate("TripDetails", { tripId });
+    }
+  };
+
+  useEffect(() => {
+    if (!openChatId) {
+      return;
+    }
+    const item = tripChats.find((chat) => chat.id === openChatId);
+    if (!item) {
+      return;
+    }
+    openChat(item, "trip", params?.returnToTripId ?? item.tripId);
+    navigation.setParams({ openChatId: undefined, returnToTripId: undefined });
+  }, [openChatId, tripChats]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
@@ -546,7 +571,7 @@ export default function ChatsScreen({ navigation }) {
           <ChatConversation
             key={activeChat.id}
             chat={activeChat}
-            onBack={returnToChats}
+            onBack={leaveChat}
           />
         ) : null
       ) : currentView === "addFriends" ? (
