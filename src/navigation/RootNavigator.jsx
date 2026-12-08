@@ -15,6 +15,7 @@ import ProfileScreen from "../screens/ProfileScreen";
 import PastTripsScreen from "../screens/PastTripsScreen";
 import PastTripDetailsScreen from "../screens/PastTripDetailsScreen";
 import AddReviewScreen from "../screens/AddReviewScreen";
+import NotificationsScreen from "../screens/NotificationsScreen";
 const Stack = createNativeStackNavigator();
 
 const screenOptions = {
@@ -44,6 +45,7 @@ export default function RootNavigator() {
           <Stack.Screen name="EditProfile" component={EditProfileScreen} />
           <Stack.Screen name="PastTrips" component={PastTripsScreen} />
           <Stack.Screen name="AddReview" component={AddReviewScreen} />
+          <Stack.Screen name="Notifications" component={NotificationsScreen} />
         </>
       ) : (
         <>
