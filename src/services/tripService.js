@@ -92,11 +92,8 @@ async function mutateTrip(tripId, update) {
 
 // tylko aktywny członek aktywnego tripu może głosować; wyjątek w callbacku
 // przerywa transakcję (nic nie jest zapisywane)
-// brak pola status = trip sprzed wprowadzenia statusu, traktowany jak aktywny
 function assertCanVote(trip, userId) {
-  const isMember = (trip.activeMemberIds ?? []).includes(userId);
-  const isActive = trip.status === undefined || trip.status === "active";
-  if (!isMember || !isActive) {
+  if (!trip.activeMemberIds.includes(userId) || trip.status !== "active") {
     throw new Error("Only trip members can vote.");
   }
 }
