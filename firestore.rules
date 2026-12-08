@@ -150,5 +150,110 @@ match /reviews/{reviewId} {
       allow delete: if request.auth != null
                     && request.auth.uid == resource.data.ownerId;
     }
+
+    function hasAcceptedFriendRequest(fromUid, toUid) {
+      let path = /databases/$(database)/documents/friendRequests/$(fromUid + '_' + toUid);
+      return exists(path) && get(path).data.status == 'accepted';
+    }
+
+    function areFriends(firstUid, secondUid) {
+      return hasAcceptedFriendRequest(firstUid, secondUid)
+        || hasAcceptedFriendRequest(secondUid, firstUid);
+    }
+
+    function validTripChat(chatId, data) {
+      let trip = get(/databases/$(database)/documents/trips/$(data.tripId)).data;
+      return data.kind == 'trip'
+        && data.tripId is string
+        && chatId == 'trip_' + data.tripId
+        && data.name == trip.name
+        && data.memberIds == trip.activeMemberIds
+        && request.auth.uid in trip.activeMemberIds;
+    }
+
+    function validDirectChat(chatId, data) {
+      return data.kind == 'direct'
+        && data.memberIds is list
+        && data.memberIds.size() == 2
+        && data.memberIds[0] < data.memberIds[1]
+        && chatId == data.memberIds[0] + '_' + data.memberIds[1]
+        && request.auth.uid in data.memberIds
+        && data.memberNames is map
+        && areFriends(data.memberIds[0], data.memberIds[1]);
+    }
+
+    function isChatMember(chatId) {
+      return request.auth.uid
+        in get(/databases/$(database)/documents/chats/$(chatId)).data.memberIds;
+    }
+
+    match /chats/{chatId} {
+      allow read: if signedIn()
+        && request.auth.uid in resource.data.memberIds;
+
+      allow create: if signedIn()
+        && ((request.resource.data.keys().hasOnly([
+              'kind',
+              'tripId',
+              'name',
+              'memberIds'
+            ])
+            && validTripChat(chatId, request.resource.data))
+          || (request.resource.data.keys().hasOnly([
+              'kind',
+              'memberIds',
+              'memberNames'
+            ])
+            && validDirectChat(chatId, request.resource.data)));
+
+      allow update: if signedIn()
+        && ((request.auth.uid in resource.data.memberIds
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'lastMessage',
+              'unreadCounts',
+              'mutedBy',
+              'memberNames'
+            ])
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                'lastMessage'
+              ])
+              || request.resource.data.lastMessage.senderId == request.auth.uid))
+          || (resource.data.kind == 'trip'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name',
+              'memberIds'
+            ])
+            && validTripChat(chatId, request.resource.data)));
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if signedIn() && isChatMember(chatId);
+
+        allow create: if signedIn()
+          && isChatMember(chatId)
+          && request.resource.data.keys().hasOnly([
+            'senderId',
+            'senderName',
+            'text',
+            'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'senderId',
+            'senderName',
+            'text',
+            'createdAt'
+          ])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName is string
+          && request.resource.data.senderName.size() <= 80
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+    }
   }
 }

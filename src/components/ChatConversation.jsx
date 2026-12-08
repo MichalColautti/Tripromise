@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Animated,
@@ -19,6 +19,15 @@ import {
 
 import Avatar from "./Avatar";
 import { colors, fonts } from "../constants/theme";
+import useAuth from "../hooks/useAuth";
+import { useChat, useChatMessages } from "../hooks/useChats";
+import {
+  MAX_MESSAGE_LENGTH,
+  markChatRead,
+  sendMessage as sendChatMessage,
+  setChatMuted,
+} from "../services/chatService";
+import { formatMessageTime } from "../utils/dates";
 import { useNavigation } from "@react-navigation/native";
 
 function ChatMenu({ chat, isMuted, onMute, onClose, onBack, onShowDialog }) {
@@ -92,7 +101,7 @@ function ChatMenu({ chat, isMuted, onMute, onClose, onBack, onShowDialog }) {
     }
     if (action === "profile") {
       navigation.navigate("UserProfile", {
-        userId: chat.id,
+        userId: chat.friendId,
       });
       return;
     }
@@ -162,15 +171,20 @@ function ChatMenu({ chat, isMuted, onMute, onClose, onBack, onShowDialog }) {
 
 function Message({ message, kind }) {
   const mine = Boolean(message.mine);
+  const showAvatar = !mine && kind === "trip";
   return (
     <View
       style={[
         styles.messageRow,
         mine ? styles.messageRowMine : styles.messageRowOther,
+        message.startsGroup ? styles.groupStart : styles.groupContinue,
       ]}
     >
-      {!mine && kind === "trip" ? (
+      {showAvatar && message.endsGroup ? (
         <Avatar name={message.sender} size={30} />
+      ) : null}
+      {showAvatar && !message.endsGroup ? (
+        <View style={styles.avatarSpacer} />
       ) : null}
       <View
         style={[
@@ -178,7 +192,7 @@ function Message({ message, kind }) {
           mine ? styles.mineColumn : styles.otherColumn,
         ]}
       >
-        {!mine && kind === "trip" ? (
+        {showAvatar && message.startsGroup ? (
           <Text style={styles.senderName}>{message.sender}</Text>
         ) : null}
         <View
@@ -191,22 +205,66 @@ function Message({ message, kind }) {
             {message.text}
           </Text>
         </View>
-        <Text style={[styles.messageTime, mine && styles.ownMessageTime]}>
-          {message.time}
-        </Text>
+        {message.endsGroup ? (
+          <Text style={[styles.messageTime, mine && styles.ownMessageTime]}>
+            {message.time}
+          </Text>
+        ) : null}
       </View>
     </View>
   );
 }
 
+const GROUP_WINDOW_MS = 5 * 60 * 1000;
+
+function isSameGroup(first, second) {
+  if (!first || !second || first.senderId !== second.senderId) {
+    return false;
+  }
+  if (!first.createdAt || !second.createdAt) {
+    return true;
+  }
+  return second.createdAt - first.createdAt <= GROUP_WINDOW_MS;
+}
+
 export default function ChatConversation({ chat, onBack }) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const [messages, setMessages] = useState(chat.messages || []);
+  const { user } = useAuth();
+  const liveChat = useChat(chat.id);
+  const { messages: storedMessages, isLoading, error } = useChatMessages(
+    chat.id,
+  );
   const [draft, setDraft] = useState("");
   const [menuVisible, setMenuVisible] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
   const [dialog, setDialog] = useState(null);
+  const userId = user?.id;
+  const isMuted = Boolean(liveChat?.mutedBy.includes(userId));
+  const unreadCount = liveChat?.unreadCounts[userId] ?? 0;
+  const participantCount =
+    chat.participantCount ?? liveChat?.memberIds.length ?? 0;
+  const messages = useMemo(
+    () =>
+      storedMessages.map((message, index) => {
+        return {
+          id: message.id,
+          text: message.text,
+          sender: message.senderName,
+          time: formatMessageTime(message.createdAt),
+          mine: message.senderId === userId,
+          startsGroup: !isSameGroup(storedMessages[index - 1], message),
+          endsGroup: !isSameGroup(message, storedMessages[index + 1]),
+        };
+      }),
+    [storedMessages, userId],
+  );
+  const statusText = error
+    ? error
+    : isLoading
+      ? "Loading messages"
+      : messages.length > 0
+        ? "Recent messages"
+        : "No messages yet";
   const [optionsPulse] = useState(() => new Animated.Value(1));
   const listRef = useRef(null);
   const isGroup = chat.kind === "trip";
@@ -270,22 +328,34 @@ export default function ChatConversation({ chat, onBack }) {
     });
   };
 
+  useEffect(() => {
+    if (userId && unreadCount > 0) {
+      markChatRead(chat.id, userId).catch(() => {});
+    }
+  }, [chat.id, userId, unreadCount]);
+
+  const showFailure = (message) =>
+    showDialog({ title: "Something went wrong", message });
+
   const sendMessage = () => {
     const text = draft.trim();
-    if (!text) return;
-    const time = new Intl.DateTimeFormat(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(new Date());
-    setMessages((current) => [
-      ...current,
-      { id: `${Date.now()}`, text, time, mine: true },
-    ]);
+    if (!text || !liveChat || !user) return;
     setDraft("");
+    sendChatMessage(liveChat, user, text).catch(() => {
+      setDraft((current) => current || text);
+      showFailure("Your message could not be sent. Try again.");
+    });
   };
 
-  const insertEmoji = () =>
-    setDraft((current) => `${current}${current ? " " : ""}😊`);
+  const toggleMuted = () => {
+    if (!userId) return;
+    setChatMuted(chat.id, userId, !isMuted).catch(() =>
+      showFailure("Notification settings could not be updated."),
+    );
+  };
+
+  const canSend = Boolean(draft.trim()) && Boolean(liveChat);
+
 
   return (
     <SafeAreaView edges={["bottom"]} style={styles.safeArea}>
@@ -317,7 +387,7 @@ export default function ChatConversation({ chat, onBack }) {
               size={42}
               onPress={() =>
                 navigation.navigate("UserProfile", {
-                  userId: chat.id,
+                  userId: chat.friendId,
                 })
               }
             />
@@ -328,7 +398,7 @@ export default function ChatConversation({ chat, onBack }) {
             </Text>
             <Text style={styles.headerSubtitle}>
               {isGroup
-                ? `${chat.participantCount} participants`
+                ? `${participantCount} participants`
                 : "Tripromise friend"}
               {isMuted ? " · Muted" : ""}
             </Text>
@@ -362,7 +432,7 @@ export default function ChatConversation({ chat, onBack }) {
 
         <View style={styles.conversationBody}>
           <View style={styles.dayPill}>
-            <Text style={styles.dayText}>Recent messages</Text>
+            <Text style={styles.dayText}>{statusText}</Text>
           </View>
           <FlatList
             ref={listRef}
@@ -379,16 +449,9 @@ export default function ChatConversation({ chat, onBack }) {
         </View>
 
         <View style={styles.composer}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Add emoji"
-            onPress={insertEmoji}
-            style={styles.emojiButton}
-          >
-            <Ionicons name="happy-outline" size={23} color={colors.textMuted} />
-          </Pressable>
           <TextInput
             accessibilityLabel="Message"
+            maxLength={MAX_MESSAGE_LENGTH}
             multiline
             onChangeText={setDraft}
             onSubmitEditing={sendMessage}
@@ -401,12 +464,12 @@ export default function ChatConversation({ chat, onBack }) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Send message"
-            accessibilityState={{ disabled: !draft.trim() }}
-            disabled={!draft.trim()}
+            accessibilityState={{ disabled: !canSend }}
+            disabled={!canSend}
             onPress={sendMessage}
             style={[
               styles.sendButton,
-              !draft.trim() && styles.sendButtonDisabled,
+              !canSend && styles.sendButtonDisabled,
             ]}
           >
             <Ionicons name="arrow-up" size={21} color={colors.surface} />
@@ -417,7 +480,7 @@ export default function ChatConversation({ chat, onBack }) {
         <ChatMenu
           chat={chat}
           isMuted={isMuted}
-          onMute={() => setIsMuted((muted) => !muted)}
+          onMute={toggleMuted}
           onClose={() => setMenuVisible(false)}
           onBack={onBack}
           onShowDialog={showDialog}
@@ -548,7 +611,10 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 10,
   },
-  messageList: { paddingTop: 8, paddingBottom: 14, gap: 15 },
+  messageList: { paddingBottom: 14 },
+  groupStart: { marginTop: 15 },
+  groupContinue: { marginTop: 3 },
+  avatarSpacer: { width: 30 },
   messageRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   messageRowMine: { justifyContent: "flex-end" },
   messageRowOther: { justifyContent: "flex-start" },
@@ -589,17 +655,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 9,
     flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 7,
+    alignItems: "center",
+    gap: 9,
     backgroundColor: colors.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
-  },
-  emojiButton: {
-    width: 38,
-    height: 42,
-    alignItems: "center",
-    justifyContent: "center",
   },
   messageInput: {
     flex: 1,

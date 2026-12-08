@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Pressable,
@@ -13,12 +13,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import ChatConversation from "../components/ChatConversation";
 import BrandHeader from "../components/BrandHeader";
 import { colors, fonts } from "../constants/theme";
-import {
-  createFriendChat,
-  recentConversations,
-  tripChats,
-} from "../data/mockChats";
 import useAuth from "../hooks/useAuth";
+import { useChats } from "../hooks/useChats";
+import { useTrips } from "../hooks/useTrips";
+import {
+  ensureDirectChat,
+  getTripChatId,
+  isTripChatInSync,
+  syncTripChat,
+} from "../services/chatService";
 import {
   respondToFriendRequest as updateFriendRequest,
   searchUsers,
@@ -26,8 +29,62 @@ import {
   subscribeFriends,
   subscribeIncomingFriendRequests,
 } from "../services/friendService";
+import { formatChatTime, formatDateRange } from "../utils/dates";
+import { getInitials } from "../utils/text";
 
 const tabs = ["Trips", "Friends"];
+
+function getMessagePreview(chat, userId, showSender) {
+  const message = chat?.lastMessage;
+  if (!message) {
+    return "No messages yet";
+  }
+  if (message.senderId === userId) {
+    return `You: ${message.text}`;
+  }
+  return showSender ? `${message.senderName}: ${message.text}` : message.text;
+}
+
+function toTripChatItem(trip, chat, userId) {
+  const participants = trip.members.filter((member) =>
+    trip.activeMemberIds.includes(member.id),
+  );
+  const details = [
+    trip.destination,
+    formatDateRange(trip.startDate, trip.endDate),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return {
+    id: getTripChatId(trip.id),
+    tripId: trip.id,
+    name: trip.name,
+    details: details || "Details are still being planned",
+    participantCount: participants.length,
+    participantNames: participants.map((member) => member.name),
+    preview: getMessagePreview(chat, userId, true),
+    time: formatChatTime(chat?.lastMessage?.createdAt),
+    unread: chat?.unreadCounts[userId] ?? 0,
+    lastActivity: chat?.lastMessage?.createdAt?.getTime() ?? trip.createdAt ?? 0,
+  };
+}
+
+function toConversationItem(chat, friends, userId) {
+  const friendId = chat.memberIds.find((memberId) => memberId !== userId);
+  const friend = friends.find((item) => item.id === friendId);
+  const name = friend?.name || chat.memberNames[friendId] || "Traveler";
+
+  return {
+    id: chat.id,
+    friendId,
+    name,
+    initials: friend?.initials || getInitials(name),
+    preview: getMessagePreview(chat, userId, false),
+    time: formatChatTime(chat.lastMessage?.createdAt),
+    unread: (chat.unreadCounts[userId] ?? 0) > 0,
+  };
+}
 
 function TripChatCard({ chat, onPress }) {
   return (
@@ -268,6 +325,56 @@ export default function ChatsScreen({ navigation }) {
   const [friendRequestsLoaded, setFriendRequestsLoaded] = useState(false);
   const [relationshipError, setRelationshipError] = useState("");
   const [searchError, setSearchError] = useState("");
+  const trips = useTrips();
+  const { chats, isLoaded: chatsLoaded } = useChats();
+  const [chatError, setChatError] = useState("");
+  const userId = user?.id;
+
+  const tripChats = useMemo(() => {
+    const chatsById = new Map(chats.map((chat) => [chat.id, chat]));
+    return trips
+      .map((trip) =>
+        toTripChatItem(trip, chatsById.get(getTripChatId(trip.id)), userId),
+      )
+      .sort((a, b) => b.lastActivity - a.lastActivity);
+  }, [trips, chats, userId]);
+
+  const recentConversations = useMemo(
+    () =>
+      chats
+        .filter((chat) => chat.kind === "direct" && chat.lastMessage)
+        .map((chat) => toConversationItem(chat, friends, userId)),
+    [chats, friends, userId],
+  );
+
+  const otherFriends = useMemo(() => {
+    const recentIds = new Set(
+      recentConversations.map((conversation) => conversation.friendId),
+    );
+    return friends.filter((friend) => !recentIds.has(friend.id));
+  }, [friends, recentConversations]);
+
+  const activeChat =
+    selectedChat?.kind === "trip"
+      ? {
+          ...selectedChat,
+          ...tripChats.find((chat) => chat.id === selectedChat.id),
+        }
+      : selectedChat;
+
+  useEffect(() => {
+    if (!chatsLoaded) {
+      return;
+    }
+    const chatsById = new Map(chats.map((chat) => [chat.id, chat]));
+    trips
+      .filter(
+        (trip) => !isTripChatInSync(chatsById.get(getTripChatId(trip.id)), trip),
+      )
+      .forEach((trip) => {
+        syncTripChat(trip).catch(() => {});
+      });
+  }, [trips, chats, chatsLoaded]);
 
   const openSubview = (view) => {
     setCurrentView(view);
@@ -278,6 +385,24 @@ export default function ChatsScreen({ navigation }) {
     setSelectedChat({ ...chat, kind });
     setCurrentView("chat");
     navigation.setParams({ hideTabBar: true });
+  };
+
+  const openFriendChat = async (friend) => {
+    setChatError("");
+    try {
+      const chatId = await ensureDirectChat(user, friend);
+      openChat(
+        {
+          id: chatId,
+          friendId: friend.id,
+          name: friend.name,
+          initials: friend.initials,
+        },
+        "friend",
+      );
+    } catch {
+      setChatError("We couldn’t open this chat. Please try again.");
+    }
   };
 
   const returnToChats = () => {
@@ -417,10 +542,10 @@ export default function ChatsScreen({ navigation }) {
       ) : null}
 
       {currentView === "chat" ? (
-        selectedChat ? (
+        activeChat ? (
           <ChatConversation
-            key={selectedChat.id}
-            chat={selectedChat}
+            key={activeChat.id}
+            chat={activeChat}
             onBack={returnToChats}
           />
         ) : null
@@ -603,13 +728,19 @@ export default function ChatsScreen({ navigation }) {
               <>
                 <Text style={styles.sectionLabel}>Trip groups</Text>
                 <View style={styles.chatList}>
-                  {tripChats.map((chat) => (
-                    <TripChatCard
-                      key={chat.id}
-                      chat={chat}
-                      onPress={() => openChat(chat, "trip")}
-                    />
-                  ))}
+                  {tripChats.length > 0 ? (
+                    tripChats.map((chat) => (
+                      <TripChatCard
+                        key={chat.id}
+                        chat={chat}
+                        onPress={() => openChat(chat, "trip")}
+                      />
+                    ))
+                  ) : (
+                    <Text style={styles.emptyFriends}>
+                      No trip chats yet. Create or join a trip to start one.
+                    </Text>
+                  )}
                 </View>
                 <View style={styles.infoBanner}>
                   <Text style={styles.infoText}>
@@ -660,13 +791,19 @@ export default function ChatsScreen({ navigation }) {
                     <Text style={styles.seeAll}>See all</Text>
                   </View>
                   <View style={styles.friendsList}>
-                    {recentConversations.map((conversation) => (
-                      <RecentConversationCard
-                        key={conversation.id}
-                        conversation={conversation}
-                        onPress={() => openChat(conversation, "friend")}
-                      />
-                    ))}
+                    {recentConversations.length > 0 ? (
+                      recentConversations.map((conversation) => (
+                        <RecentConversationCard
+                          key={conversation.id}
+                          conversation={conversation}
+                          onPress={() => openChat(conversation, "friend")}
+                        />
+                      ))
+                    ) : (
+                      <Text style={styles.emptyFriends}>
+                        No conversations yet. Message a friend to start one.
+                      </Text>
+                    )}
                   </View>
                 </View>
 
@@ -679,15 +816,20 @@ export default function ChatsScreen({ navigation }) {
                   >
                     Other friends
                   </Text>
+                  {chatError ? (
+                    <Text style={styles.relationshipError}>{chatError}</Text>
+                  ) : null}
                   <View style={styles.friendsList}>
-                    {friends.length > 0 ? (
-                      friends.map((friend) => (
+                    {friends.length === 0 ? (
+                      <Text style={styles.emptyFriends}>
+                        No friends yet. Find a traveler to connect with.
+                      </Text>
+                    ) : otherFriends.length > 0 ? (
+                      otherFriends.map((friend) => (
                         <OtherFriendCard
                           key={friend.id}
                           friend={friend}
-                          onPress={() =>
-                            openChat(createFriendChat(friend), "friend")
-                          }
+                          onPress={() => openFriendChat(friend)}
                           onProfilePress={() =>
                             navigation.navigate("UserProfile", {
                               userId: friend.id,
@@ -697,7 +839,7 @@ export default function ChatsScreen({ navigation }) {
                       ))
                     ) : (
                       <Text style={styles.emptyFriends}>
-                        No friends yet. Find a traveler to connect with.
+                        You’re already chatting with all your friends.
                       </Text>
                     )}
                   </View>

@@ -103,3 +103,26 @@ export function getMonthWeeks(year, month) {
   }
   return weeks;
 }
+
+export function formatMessageTime(date) {
+  if (!date) {
+    return "";
+  }
+  const hours = date.getHours();
+  return `${hours % 12 || 12}:${pad(date.getMinutes())} ${hours < 12 ? "AM" : "PM"}`;
+}
+
+export function formatChatTime(date) {
+  if (!date) {
+    return "";
+  }
+  const today = todayISO();
+  const day = toISODate(date);
+  if (day === today) {
+    return formatMessageTime(date);
+  }
+  if (day === daysFromToday(-1)) {
+    return "Yesterday";
+  }
+  return `${SHORT_MONTHS[date.getMonth()]} ${date.getDate()}`;
+}
