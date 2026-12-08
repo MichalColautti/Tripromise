@@ -3,13 +3,16 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import BrandHeader from "../components/BrandHeader";
+import InvitationsBanner from "../components/InvitationsBanner";
 import PrimaryButton from "../components/PrimaryButton";
 import TripCard from "../components/TripCard";
 import { colors, fonts, spacing } from "../constants/theme";
+import useInvitations from "../hooks/useInvitations";
 import { useTrips } from "../hooks/useTrips";
 
 export default function TripsScreen({ navigation }) {
   const allTrips = useTrips();
+  const { invitations, count } = useInvitations();
 
   const trips = allTrips.filter((trip) => trip.status === "active");
   const completedTrips = allTrips.filter((trip) => trip.status === "completed");
@@ -39,6 +42,13 @@ export default function TripsScreen({ navigation }) {
             ) : null}
           </View>
         </View>
+
+        {count > 0 ? (
+          <InvitationsBanner
+            invitations={invitations}
+            onPress={() => navigation.navigate("Notifications")}
+          />
+        ) : null}
 
         {trips.length ? (
           <View style={styles.list}>
