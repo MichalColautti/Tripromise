@@ -162,7 +162,7 @@ match /reviews/{reviewId} {
     }
 
     function validTripChat(chatId, data) {
-      let trip = get(/databases/$(database)/documents/trips/$(data.tripId)).data;
+      let trip = getAfter(/databases/$(database)/documents/trips/$(data.tripId)).data;
       return data.kind == 'trip'
         && data.tripId is string
         && chatId == 'trip_' + data.tripId

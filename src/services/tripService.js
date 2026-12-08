@@ -6,10 +6,11 @@ import {
   onSnapshot,
   query,
   runTransaction,
-  setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
+import { getTripChatId, tripChatData } from "./chatService";
 import { db } from "./firebase";
 
 const tripsRef = collection(db, "trips");
@@ -225,7 +226,10 @@ export async function createTrip(user, draft, invitedFriends) {
   });
 
   const { id, ...data } = trip;
-  await setDoc(ref, clean(data));
+  const batch = writeBatch(db);
+  batch.set(ref, clean(data));
+  batch.set(doc(db, "chats", getTripChatId(trip.id)), tripChatData(trip));
+  await batch.commit();
   tripCache.set(trip.id, trip);
   return trip;
 }
@@ -240,13 +244,29 @@ export async function inviteFriends(tripId, friends) {
   });
 }
 
+// czat tripu zakładany/aktualizowany w tej samej transakcji; czatu nie czytamy
+// (zaproszony nie jest jeszcze jego członkiem), merge-set na brakującym dokumencie to create
 export async function acceptInvitation(tripId, userId) {
-  await mutateTrip(tripId, (trip) => ({
-    ...trip,
-    members: trip.members.map((m) =>
-      m.id === userId && m.role === "invited" ? { ...m, role: "member" } : m,
-    ),
-  }));
+  const ref = doc(db, "trips", tripId);
+  const chatRef = doc(db, "chats", getTripChatId(tripId));
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) {
+      throw new Error("Trip not found.");
+    }
+    const trip = fromSnap(snap);
+    if (!trip.members.some((m) => m.id === userId && m.role === "invited")) {
+      return;
+    }
+    const { id, ...next } = withMemberIndexes({
+      ...trip,
+      members: trip.members.map((m) =>
+        m.id === userId ? { ...m, role: "member" } : m,
+      ),
+    });
+    tx.set(ref, clean(next));
+    tx.set(chatRef, tripChatData({ id: tripId, ...next }), { merge: true });
+  });
 }
 
 export async function declineInvitation(tripId, userId) {
