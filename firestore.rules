@@ -139,14 +139,49 @@ match /reviews/{reviewId} {
             && request.resource.data.status == 'pending')
         );
     }
+    function tripChanges() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
     match /trips/{tripId} {
       allow read: if request.auth != null
                   && request.auth.uid in resource.data.memberIds;
       allow create: if request.auth != null
                     && request.resource.data.ownerId == request.auth.uid;
-      allow update: if request.auth != null
-                    && request.auth.uid in resource.data.memberIds
-                    && request.resource.data.ownerId == resource.data.ownerId;
+      allow update: if signedIn()
+                    && request.resource.data.ownerId == resource.data.ownerId
+                    && (
+                      // owner: wszystko poza ownerId (closePoll, closeTrip, edycja)
+                      request.auth.uid == resource.data.ownerId
+
+                      // aktywny czlonek: glosy, ankiety, opcje, zapraszanie
+                      || (request.auth.uid in resource.data.activeMemberIds
+                          && tripChanges().hasOnly(['polls', 'members', 'memberIds'])
+                          && request.resource.data.activeMemberIds
+                            == resource.data.activeMemberIds
+                          && request.resource.data.memberIds.toSet()
+                            .hasAll(resource.data.memberIds.toSet()))
+
+                      // zaproszony (w memberIds, nie w activeMemberIds): tylko akceptacja albo odrzucenie
+                      || (request.auth.uid in resource.data.memberIds
+                          && !(request.auth.uid in resource.data.activeMemberIds)
+                          && (
+                            // akceptacja: dopisuje tylko siebie do activeMemberIds
+                            (tripChanges().hasOnly(['members', 'activeMemberIds'])
+                              && request.resource.data.members.size()
+                                == resource.data.members.size()
+                              && request.resource.data.activeMemberIds.toSet()
+                                == resource.data.activeMemberIds.toSet()
+                                  .union([request.auth.uid].toSet()))
+                            // odrzucenie: usuwa tylko siebie z memberIds
+                            || (tripChanges().hasOnly(['members', 'memberIds'])
+                              && request.resource.data.activeMemberIds
+                                == resource.data.activeMemberIds
+                              && request.resource.data.memberIds.toSet()
+                                == resource.data.memberIds.toSet()
+                                  .difference([request.auth.uid].toSet()))
+                          ))
+                    );
       allow delete: if request.auth != null
                     && request.auth.uid == resource.data.ownerId;
     }
