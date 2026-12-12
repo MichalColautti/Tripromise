@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 import { getTripChatId, tripChatData } from "./chatService";
 import { db } from "./firebase";
+import { coverColors, coverIcons } from "../constants/tripCovers";
 
 const tripsRef = collection(db, "trips");
 
@@ -553,7 +554,7 @@ function mergeEditedPolls(currentPolls, originalPolls, editedPolls) {
 export async function saveTripEdits(
   tripId,
   userId,
-  { name, description, destination, originalPolls, polls },
+  { name, description, destination, cover, originalPolls, polls },
 ) {
   const trimmedName = name.trim();
   const trimmedDescription = description.trim();
@@ -584,12 +585,21 @@ export async function saveTripEdits(
       throw new Error("Only active trips can be edited.");
     }
 
+    const nextCover = cover ?? currentTrip.cover;
+    if (
+      !coverColors.includes(nextCover?.color) ||
+      !coverIcons.includes(nextCover?.icon)
+    ) {
+      throw new Error("Choose a valid trip cover.");
+    }
+
     const nameChanged = currentTrip.name !== trimmedName;
     savedTrip = withMemberIndexes({
       ...currentTrip,
       name: trimmedName,
       description: trimmedDescription,
       destination: trimmedDestination || null,
+      cover: { color: nextCover.color, icon: nextCover.icon },
       polls: mergeEditedPolls(
         currentTrip.polls ?? [],
         originalPolls ?? [],

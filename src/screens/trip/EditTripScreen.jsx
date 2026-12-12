@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,6 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import DateRangeSheet from "../../components/DateRangeSheet";
+import EditCoverSheet from "./EditCoverSheet";
 import PrimaryButton from "../../components/PrimaryButton";
 import ScreenHeader from "../../components/ScreenHeader";
 import TextField from "../../components/TextField";
@@ -42,6 +45,7 @@ function makeDraft(trip) {
     name: trip.name ?? "",
     description: trip.description ?? "",
     destination: trip.destination ?? "",
+    cover: trip.cover,
     polls: copyPolls(trip.polls),
   };
 }
@@ -135,6 +139,8 @@ function EditTripForm({ trip, userId, navigation }) {
   const [originalPolls] = useState(() =>
     trip ? copyPolls(trip.polls) : [],
   );
+  const [coverSheetOpen, setCoverSheetOpen] = useState(false);
+  const [coverSelection, setCoverSelection] = useState(() => trip.cover);
   const [collapsedPollIds, setCollapsedPollIds] = useState(() => new Set());
   const [dateEdit, setDateEdit] = useState(null);
   const [newPollOpen, setNewPollOpen] = useState(false);
@@ -212,6 +218,7 @@ function EditTripForm({ trip, userId, navigation }) {
         name: draft.name,
         description: draft.description,
         destination: draft.destination,
+        cover: draft.cover,
         originalPolls,
         polls: draft.polls,
       });
@@ -251,7 +258,20 @@ function EditTripForm({ trip, userId, navigation }) {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.coverPreview}>
-            <TripCover cover={trip.cover} size={88} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Edit trip cover"
+              onPress={() => {
+                setCoverSelection(draft.cover);
+                setCoverSheetOpen(true);
+              }}
+              style={styles.coverButton}
+            >
+              <TripCover cover={draft.cover} size={104} />
+              <View style={styles.coverEditBadge}>
+                <Ionicons name="pencil-outline" size={19} color={colors.link} />
+              </View>
+            </Pressable>
           </View>
 
           <TextField
@@ -393,6 +413,17 @@ function EditTripForm({ trip, userId, navigation }) {
           setSaveError(null);
         }}
       />
+
+      <EditCoverSheet
+        visible={coverSheetOpen}
+        cover={coverSelection}
+        onChange={setCoverSelection}
+        onClose={() => setCoverSheetOpen(false)}
+        onApply={() => {
+          updateField("cover", coverSelection);
+          setCoverSheetOpen(false);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -413,6 +444,22 @@ const styles = StyleSheet.create({
   coverPreview: {
     alignItems: "center",
     marginBottom: spacing.lg,
+  },
+  coverButton: {
+    position: "relative",
+  },
+  coverEditBadge: {
+    position: "absolute",
+    right: -2,
+    bottom: -2,
+    width: 38,
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 19,
+    backgroundColor: "#D9EEE8",
+    borderWidth: 2,
+    borderColor: colors.background,
   },
   descriptionInput: {
     height: 100,
