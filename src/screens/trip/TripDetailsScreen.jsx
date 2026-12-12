@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 
 import Avatar from "../../components/Avatar";
 import IconButton from "../../components/IconButton";
@@ -201,12 +202,32 @@ export default function TripDetailsScreen({ navigation, route }) {
         ) : null}
 
         <View style={styles.card}>
-          <TripInfoRow
-            icon="location-outline"
-            label="Destination"
-            value={describeDestination(trip)}
-            muted={!trip.destination}
-          />
+          <View style={styles.destinationRow}>
+            <View style={styles.destinationInfo}>
+              <TripInfoRow
+                icon="location-outline"
+                label="Destination"
+                value={describeDestination(trip)}
+                muted={!trip.destination}
+              />
+            </View>
+            {isOwner ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Edit trip"
+                onPress={() =>
+                  navigation.navigate("EditTrip", { tripId: trip.id })
+                }
+                hitSlop={6}
+                style={({ pressed }) => [
+                  styles.editTripButton,
+                  pressed && styles.editTripButtonPressed,
+                ]}
+              >
+                <Ionicons name="create-outline" size={21} color={colors.link} />
+              </Pressable>
+            ) : null}
+          </View>
           <TripInfoRow
             icon="calendar-outline"
             label="Dates"
@@ -414,6 +435,25 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.045,
     shadowRadius: 8,
     elevation: 2,
+  },
+  destinationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  destinationInfo: {
+    flex: 1,
+  },
+  editTripButton: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 20,
+    backgroundColor: "#D9EEE8",
+  },
+  editTripButtonPressed: {
+    opacity: 0.6,
   },
   sectionHeader: {
     marginTop: spacing.xl,

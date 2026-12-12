@@ -6,12 +6,12 @@ import {
   onSnapshot,
   query,
   runTransaction,
-  updateDoc,
   where,
   writeBatch,
 } from "firebase/firestore";
 import { getTripChatId, tripChatData } from "./chatService";
 import { db } from "./firebase";
+import { coverColors, coverIcons } from "../constants/tripCovers";
 
 const tripsRef = collection(db, "trips");
 
@@ -393,4 +393,228 @@ export async function closeTrip(tripId) {
       status: "closed",
     })),
   }));
+}
+
+function pollOptionChanged(type, originalOption, editedOption) {
+  if (type === "dates") {
+    return (
+      originalOption.startDate !== editedOption.startDate ||
+      originalOption.endDate !== editedOption.endDate
+    );
+  }
+
+  return originalOption.label?.trim() !== editedOption.label?.trim();
+}
+
+function validateEditablePoll(poll) {
+  if (!Array.isArray(poll.options) || poll.options.length < 2) {
+    throw new Error("Each vote needs at least two options.");
+  }
+
+  if (poll.type === "dates") {
+    const seenRanges = new Set();
+    for (const option of poll.options) {
+      if (!option.startDate) {
+        throw new Error("Choose a date range for each option.");
+      }
+      const range = `${option.startDate}|${option.endDate ?? option.startDate}`;
+      if (seenRanges.has(range)) {
+        throw new Error("Date options must be different.");
+      }
+      seenRanges.add(range);
+    }
+    return;
+  }
+
+  const seenLabels = new Set();
+  for (const option of poll.options) {
+    const label = option.label?.trim() ?? "";
+    if (!label) {
+      throw new Error("Enter a value for every option.");
+    }
+    const key = label.toLowerCase();
+    if (seenLabels.has(key)) {
+      throw new Error("Vote options must be different.");
+    }
+    seenLabels.add(key);
+  }
+}
+
+function mergeEditedPolls(currentPolls, originalPolls, editedPolls) {
+  const originalById = new Map(originalPolls.map((poll) => [poll.id, poll]));
+  const editedById = new Map(editedPolls.map((poll) => [poll.id, poll]));
+
+  const mergedPolls = currentPolls.map((currentPoll) => {
+    const originalPoll = originalById.get(currentPoll.id);
+    const editedPoll = editedById.get(currentPoll.id);
+    if (!originalPoll || !editedPoll) {
+      return currentPoll;
+    }
+
+    const reopened =
+      originalPoll.status === "closed" && editedPoll.status === "open";
+    const originalOptions = new Map(
+      originalPoll.options.map((option) => [option.id, option]),
+    );
+    const editedOptions = new Map(
+      editedPoll.options.map((option) => [option.id, option]),
+    );
+    const optionsChanged =
+      originalOptions.size !== editedOptions.size ||
+      [...originalOptions].some(([optionId, originalOption]) => {
+        const editedOption = editedOptions.get(optionId);
+        return (
+          !editedOption ||
+          pollOptionChanged(currentPoll.type, originalOption, editedOption)
+        );
+      });
+
+    if (!reopened && !optionsChanged) {
+      return currentPoll;
+    }
+
+    if (optionsChanged) {
+      const editingReopenedPoll =
+        reopened && ["closed", "open"].includes(currentPoll.status);
+      if (
+        !editingReopenedPoll &&
+        (originalPoll.status !== "open" || currentPoll.status !== "open")
+      ) {
+        throw new Error(
+          "A vote changed while you were editing. Please reopen the editor and try again.",
+        );
+      }
+
+      validateEditablePoll(editedPoll);
+      const mergedOptions = [];
+
+      for (const currentOption of currentPoll.options) {
+        if (!originalOptions.has(currentOption.id)) {
+          // Keep suggestions added by participants while the editor was open.
+          mergedOptions.push(currentOption);
+          continue;
+        }
+
+        const editedOption = editedOptions.get(currentOption.id);
+        if (!editedOption) {
+          continue;
+        }
+
+        const originalOption = originalOptions.get(currentOption.id);
+        if (!pollOptionChanged(currentPoll.type, originalOption, editedOption)) {
+          mergedOptions.push(currentOption);
+        } else if (currentPoll.type === "dates") {
+          mergedOptions.push({
+            ...currentOption,
+            startDate: editedOption.startDate,
+            endDate: editedOption.endDate,
+          });
+        } else {
+          mergedOptions.push({
+            ...currentOption,
+            label: editedOption.label.trim(),
+          });
+        }
+      }
+
+      for (const editedOption of editedPoll.options) {
+        if (!originalOptions.has(editedOption.id)) {
+          mergedOptions.push({ ...editedOption, voterIds: [] });
+        }
+      }
+
+      if (mergedOptions.length < 2) {
+        throw new Error("Each vote needs at least two options.");
+      }
+
+      return {
+        ...currentPoll,
+        status: reopened ? "open" : currentPoll.status,
+        winnerId: reopened ? null : currentPoll.winnerId,
+        options: mergedOptions,
+      };
+    }
+
+    return {
+      ...currentPoll,
+      status: "open",
+      winnerId: null,
+    };
+  });
+
+  const currentIds = new Set(currentPolls.map((poll) => poll.id));
+  const newPolls = editedPolls.filter(
+    (poll) => !originalById.has(poll.id) && !currentIds.has(poll.id),
+  );
+  newPolls.forEach(validateEditablePoll);
+
+  return [...mergedPolls, ...newPolls];
+}
+
+export async function saveTripEdits(
+  tripId,
+  userId,
+  { name, description, destination, cover, originalPolls, polls },
+) {
+  const trimmedName = name.trim();
+  const trimmedDescription = description.trim();
+  const trimmedDestination = destination.trim();
+
+  if (!trimmedName || trimmedName.length > 60) {
+    throw new Error("Enter a trip name up to 60 characters long.");
+  }
+  if (trimmedDescription.length > 300 || trimmedDestination.length > 60) {
+    throw new Error("One of the trip fields is too long.");
+  }
+
+  const tripRef = doc(db, "trips", tripId);
+  const chatRef = doc(db, "chats", getTripChatId(tripId));
+  let savedTrip;
+
+  await runTransaction(db, async (tx) => {
+    const tripSnap = await tx.get(tripRef);
+    if (!tripSnap.exists()) {
+      throw new Error("Trip not found.");
+    }
+
+    const currentTrip = fromSnap(tripSnap);
+    if (currentTrip.ownerId !== userId) {
+      throw new Error("Only the organizer can edit this trip.");
+    }
+    if (currentTrip.status !== "active") {
+      throw new Error("Only active trips can be edited.");
+    }
+
+    const nextCover = cover ?? currentTrip.cover;
+    if (
+      !coverColors.includes(nextCover?.color) ||
+      !coverIcons.includes(nextCover?.icon)
+    ) {
+      throw new Error("Choose a valid trip cover.");
+    }
+
+    const nameChanged = currentTrip.name !== trimmedName;
+    savedTrip = withMemberIndexes({
+      ...currentTrip,
+      name: trimmedName,
+      description: trimmedDescription,
+      destination: trimmedDestination || null,
+      cover: { color: nextCover.color, icon: nextCover.icon },
+      polls: mergeEditedPolls(
+        currentTrip.polls ?? [],
+        originalPolls ?? [],
+        polls ?? [],
+      ),
+    });
+
+    const { id, ...tripData } = savedTrip;
+    tx.set(tripRef, clean(tripData));
+
+    if (nameChanged) {
+      tx.set(chatRef, tripChatData(savedTrip), { merge: true });
+    }
+  });
+
+  tripCache.set(tripId, savedTrip);
+  return savedTrip;
 }
