@@ -1,5 +1,6 @@
 import { getInitials } from "../utils/text";
 import {
+  arrayRemove,
   collection,
   doc,
   getDoc,
@@ -267,6 +268,64 @@ export async function acceptInvitation(tripId, userId) {
     tx.set(ref, clean(next));
     tx.set(chatRef, tripChatData({ id: tripId, ...next }), { merge: true });
   });
+}
+
+export function canLeaveTrip(trip, userId) {
+  return (
+    Boolean(trip) &&
+    trip.status === "active" &&
+    trip.ownerId !== userId &&
+    trip.activeMemberIds.includes(userId)
+  );
+}
+
+async function isTripChatMember(chatRef) {
+  try {
+    const snap = await getDoc(chatRef);
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function leaveTrip(tripId, userId) {
+  const ref = doc(db, "trips", tripId);
+  const chatRef = doc(db, "chats", getTripChatId(tripId));
+  const updateChat = await isTripChatMember(chatRef);
+
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) {
+      throw new Error("Trip not found.");
+    }
+    const trip = fromSnap(snap);
+    if (!canLeaveTrip(trip, userId)) {
+      throw new Error("You can't leave this trip.");
+    }
+    const { id, ...next } = withMemberIndexes({
+      ...trip,
+      members: trip.members.filter((member) => member.id !== userId),
+      polls: trip.polls.map((poll) =>
+        poll.status === "open"
+          ? {
+              ...poll,
+              options: poll.options.map((option) => ({
+                ...option,
+                voterIds: option.voterIds.filter(
+                  (voterId) => voterId !== userId,
+                ),
+              })),
+            }
+          : poll,
+      ),
+    });
+    tx.set(ref, clean(next));
+    if (updateChat) {
+      tx.update(chatRef, { memberIds: arrayRemove(userId) });
+    }
+  });
+
+  tripCache.delete(tripId);
 }
 
 export async function declineInvitation(tripId, userId) {
