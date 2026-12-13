@@ -29,6 +29,7 @@ import {
   subscribeFriends,
   subscribeIncomingFriendRequests,
 } from "../services/friendService";
+import { canLeaveTrip } from "../services/tripService";
 import { formatChatTime, formatDateRange } from "../utils/dates";
 import { getInitials } from "../utils/text";
 
@@ -59,6 +60,7 @@ function toTripChatItem(trip, chat, userId) {
   return {
     id: getTripChatId(trip.id),
     tripId: trip.id,
+    canLeave: canLeaveTrip(trip, userId),
     name: trip.name,
     details: details || "Details are still being planned",
     participantCount: participants.length,
@@ -572,6 +574,10 @@ export default function ChatsScreen({ navigation, route }) {
             key={activeChat.id}
             chat={activeChat}
             onBack={leaveChat}
+            onLeftTrip={() => {
+              setReturnToTripId(null);
+              returnToChats();
+            }}
           />
         ) : null
       ) : currentView === "addFriends" ? (

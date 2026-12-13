@@ -27,10 +27,18 @@ import {
   sendMessage as sendChatMessage,
   setChatMuted,
 } from "../services/chatService";
+import { leaveTrip } from "../services/tripService";
 import { formatMessageTime } from "../utils/dates";
 import { useNavigation } from "@react-navigation/native";
 
-function ChatMenu({ chat, isMuted, onMute, onClose, onBack, onShowDialog }) {
+function ChatMenu({
+  chat,
+  isMuted,
+  onMute,
+  onClose,
+  onLeave,
+  onShowDialog,
+}) {
   const navigation = useNavigation();
   const isGroup = chat.kind === "trip";
   const actions = isGroup
@@ -46,12 +54,16 @@ function ChatMenu({ chat, isMuted, onMute, onClose, onBack, onShowDialog }) {
           icon: isMuted ? "notifications-outline" : "notifications-off-outline",
           action: "mute",
         },
-        {
-          label: "Leave chat",
-          icon: "exit-outline",
-          action: "leave",
-          destructive: true,
-        },
+        ...(chat.canLeave
+          ? [
+              {
+                label: "Leave trip",
+                icon: "exit-outline",
+                action: "leave",
+                destructive: true,
+              },
+            ]
+          : []),
       ]
     : [
         {
@@ -104,11 +116,12 @@ function ChatMenu({ chat, isMuted, onMute, onClose, onBack, onShowDialog }) {
     }
     if (action === "leave") {
       onShowDialog({
-        title: "Leave chat?",
-        message: `You’ll leave ${chat.name}.`,
+        title: `Leave "${chat.name}"?`,
+        message:
+          "You'll lose access to this trip and its group chat. The organizer can invite you again later.",
         actions: [
           { label: "Cancel", variant: "secondary" },
-          { label: "Leave chat", variant: "destructive", onPress: onBack },
+          { label: "Leave trip", variant: "destructive", onPress: onLeave },
         ],
       });
       return;
@@ -224,7 +237,7 @@ function isSameGroup(first, second) {
   return second.createdAt - first.createdAt <= GROUP_WINDOW_MS;
 }
 
-export default function ChatConversation({ chat, onBack }) {
+export default function ChatConversation({ chat, onBack, onLeftTrip }) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { user } = useAuth();
@@ -342,6 +355,13 @@ export default function ChatConversation({ chat, onBack }) {
       setDraft((current) => current || text);
       showFailure("Your message could not be sent. Try again.");
     });
+  };
+
+  const handleLeaveTrip = () => {
+    if (!userId || !chat.tripId) return;
+    leaveTrip(chat.tripId, userId)
+      .then(() => (onLeftTrip ?? onBack)())
+      .catch(() => showFailure("Could not leave the trip. Please try again."));
   };
 
   const toggleMuted = () => {
@@ -479,7 +499,7 @@ export default function ChatConversation({ chat, onBack }) {
           isMuted={isMuted}
           onMute={toggleMuted}
           onClose={() => setMenuVisible(false)}
-          onBack={onBack}
+          onLeave={handleLeaveTrip}
           onShowDialog={showDialog}
         />
       ) : null}
