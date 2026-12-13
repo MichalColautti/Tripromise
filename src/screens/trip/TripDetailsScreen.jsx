@@ -12,6 +12,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import Avatar from "../../components/Avatar";
 import IconButton from "../../components/IconButton";
+import MemberActionMenu from "../../components/MemberActionMenu";
 import PollCard from "../../components/PollCard";
 import ScreenHeader from "../../components/ScreenHeader";
 import SectionLabel from "../../components/SectionLabel";
@@ -27,12 +28,14 @@ import {
   acceptInvitation,
   addPollOption,
   canLeaveTrip,
+  canRemoveMember,
   castVote,
   closePoll,
   createCustomPoll,
   closeTrip,
   declineInvitation,
   leaveTrip,
+  removeMember,
 } from "../../services/tripService";
 import NewPollSheet from "./NewPollSheet";
 import SuggestOptionSheet from "./SuggestOptionSheet";
@@ -68,6 +71,8 @@ export default function TripDetailsScreen({ navigation, route }) {
   const [inviteError, setInviteError] = useState(null);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState(null);
+  const [selectedMember, setSelectedMember] = useState(null);
+  const [memberError, setMemberError] = useState(null);
 
   if (!trip) {
     if (leaving) {
@@ -156,6 +161,51 @@ export default function TripDetailsScreen({ navigation, route }) {
       "You'll lose access to this trip and its group chat. The organizer can invite you again later.",
       "Leave trip",
       leave,
+    );
+  };
+
+  const openProfile = (memberId) =>
+    navigation.navigate("UserProfile", {
+      userId: memberId,
+      showBackButton: true,
+    });
+
+  const handleMemberPress = (member) => {
+    if (canRemoveMember(trip, user.id, member)) {
+      setSelectedMember(member);
+      return;
+    }
+    openProfile(member.id);
+  };
+
+  const handleRemoveMember = () => {
+    const member = selectedMember;
+    setSelectedMember(null);
+    if (!member) {
+      return;
+    }
+    const invited = member.role === "invited";
+    const remove = async () => {
+      setMemberError(null);
+      try {
+        await removeMember(trip.id, user.id, member.id);
+      } catch {
+        setMemberError(
+          invited
+            ? "Could not cancel the invitation. Please try again."
+            : "Could not remove this person. Please try again.",
+        );
+      }
+    };
+    confirmDestructive(
+      invited
+        ? `Cancel ${member.name}'s invitation?`
+        : `Remove ${member.name} from the trip?`,
+      invited
+        ? "They won't be able to join unless you invite them again."
+        : "They'll lose access to this trip and its group chat. Their votes in open polls will be removed.",
+      invited ? "Cancel invitation" : "Remove",
+      remove,
     );
   };
 
@@ -289,16 +339,12 @@ export default function TripDetailsScreen({ navigation, route }) {
             />
           ) : null}
         </View>
+        {memberError ? <Text style={styles.error}>{memberError}</Text> : null}
         <View style={styles.card}>
           {trip.members.map((member) => (
             <Pressable
               key={member.id}
-              onPress={() =>
-                navigation.navigate("UserProfile", {
-                  userId: member.id,
-                  showBackButton: true,
-                })
-              }
+              onPress={() => handleMemberPress(member)}
               style={styles.member}
               accessibilityRole="button"
             >
@@ -373,6 +419,24 @@ export default function TripDetailsScreen({ navigation, route }) {
           onSubmit={(value) => addPollOption(trip.id, suggestPoll.id, value, user.id)}
         />
       ) : null}
+      <MemberActionMenu
+        member={selectedMember}
+        userId={user.id}
+        onClose={() => setSelectedMember(null)}
+        onViewProfile={() => {
+          const memberId = selectedMember?.id;
+          setSelectedMember(null);
+          if (memberId) {
+            openProfile(memberId);
+          }
+        }}
+        removeLabel={
+          selectedMember?.role === "invited"
+            ? "Cancel invitation"
+            : "Remove from trip"
+        }
+        onRemove={handleRemoveMember}
+      />
       <NewPollSheet
         visible={newPollOpen}
         onClose={() => setNewPollOpen(false)}

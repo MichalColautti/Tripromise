@@ -9,14 +9,18 @@ export default function MemberActionMenu({
   onClose,
   onViewProfile,
   onAddReview,
+  removeLabel,
+  onRemove,
 }) {
   const [displayedMember, setDisplayedMember] = useState(member);
+  const [displayedRemoveLabel, setDisplayedRemoveLabel] = useState(removeLabel);
 
   useEffect(() => {
     if (member) {
       setDisplayedMember(member);
+      setDisplayedRemoveLabel(removeLabel);
     }
-  }, [member]);
+  }, [member, removeLabel]);
 
   return (
     <Modal
@@ -36,7 +40,7 @@ export default function MemberActionMenu({
             </View>
           </Pressable>
 
-          {displayedMember && displayedMember.id !== userId && (
+          {onAddReview && displayedMember && displayedMember.id !== userId && (
             <Pressable style={styles.option} onPress={onAddReview}>
               <View style={styles.optionContent}>
                 <Ionicons name="star-outline" size={20} color={colors.text} />
@@ -44,6 +48,21 @@ export default function MemberActionMenu({
               </View>
             </Pressable>
           )}
+
+          {onRemove ? (
+            <Pressable style={styles.option} onPress={onRemove}>
+              <View style={styles.optionContent}>
+                <Ionicons
+                  name="person-remove-outline"
+                  size={20}
+                  color={colors.error}
+                />
+                <Text style={[styles.optionText, styles.destructiveText]}>
+                  {displayedRemoveLabel}
+                </Text>
+              </View>
+            </Pressable>
+          ) : null}
 
           <Pressable style={styles.cancel} onPress={onClose}>
             <Text style={styles.cancelText}>Cancel</Text>
@@ -90,6 +109,9 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 15,
     color: colors.text,
+  },
+  destructiveText: {
+    color: colors.error,
   },
   cancel: {
     marginTop: 6,
