@@ -26,14 +26,29 @@ import { getTripChatId } from "../../services/chatService";
 import {
   acceptInvitation,
   addPollOption,
+  canLeaveTrip,
   castVote,
   closePoll,
   createCustomPoll,
   closeTrip,
   declineInvitation,
+  leaveTrip,
 } from "../../services/tripService";
 import NewPollSheet from "./NewPollSheet";
 import SuggestOptionSheet from "./SuggestOptionSheet";
+
+function confirmDestructive(title, message, confirmLabel, onConfirm) {
+  if (Platform.OS === "web") {
+    if (globalThis.confirm?.(`${title} ${message}`)) {
+      onConfirm();
+    }
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: "Cancel", style: "cancel" },
+    { text: confirmLabel, style: "destructive", onPress: onConfirm },
+  ]);
+}
 
 const ROLE_LABELS = {
   owner: "Organizer",
@@ -51,8 +66,13 @@ export default function TripDetailsScreen({ navigation, route }) {
   const [error, setError] = useState(null);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteError, setInviteError] = useState(null);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState(null);
 
   if (!trip) {
+    if (leaving) {
+      return <SafeAreaView style={styles.safeArea} />;
+    }
     return (
       <SafeAreaView style={styles.safeArea}>
         <ScreenHeader title="Trip" onBack={() => navigation.goBack()} />
@@ -115,6 +135,28 @@ export default function TripDetailsScreen({ navigation, route }) {
       { text: "Cancel", style: "cancel" },
       { text: "Decline", style: "destructive", onPress: decline },
     ]);
+  };
+
+  const canLeave = canLeaveTrip(trip, user.id);
+
+  const handleLeave = () => {
+    const leave = async () => {
+      setLeaving(true);
+      setLeaveError(null);
+      try {
+        await leaveTrip(trip.id, user.id);
+        navigation.popTo("Main", { screen: "Trips" });
+      } catch {
+        setLeaving(false);
+        setLeaveError("Could not leave the trip. Please try again.");
+      }
+    };
+    confirmDestructive(
+      `Leave "${trip.name}"?`,
+      "You'll lose access to this trip and its group chat. The organizer can invite you again later.",
+      "Leave trip",
+      leave,
+    );
   };
 
   const renderPoll = (poll) => (
@@ -302,6 +344,26 @@ export default function TripDetailsScreen({ navigation, route }) {
             </Text>
           </View>
         )}
+        {canLeave ? (
+          <View style={styles.tripManagement}>
+            {leaveError ? (
+              <Text style={styles.error}>{leaveError}</Text>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              disabled={leaving}
+              onPress={handleLeave}
+              style={[styles.endTripButton, leaving && styles.disabledAction]}
+            >
+              <Text style={styles.endTripText}>
+                {leaving ? "Leaving…" : "Leave trip"}
+              </Text>
+            </Pressable>
+            <Text style={styles.managementDescription}>
+              You'll lose access to this trip and its group chat.
+            </Text>
+          </View>
+        ) : null}
       </ScrollView>
 
       {suggestPoll ? (

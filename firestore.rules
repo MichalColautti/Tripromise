@@ -181,6 +181,25 @@ match /reviews/{reviewId} {
                                 == resource.data.memberIds.toSet()
                                   .difference([request.auth.uid].toSet()))
                           ))
+
+                      || (request.auth.uid in resource.data.activeMemberIds
+                          && request.auth.uid != resource.data.ownerId
+                          && resource.data.status == 'active'
+                          && request.resource.data.status == 'active'
+                          && tripChanges().hasOnly([
+                            'members',
+                            'memberIds',
+                            'activeMemberIds',
+                            'polls'
+                          ])
+                          && request.resource.data.members.size()
+                            == resource.data.members.size() - 1
+                          && request.resource.data.memberIds.toSet()
+                            == resource.data.memberIds.toSet()
+                              .difference([request.auth.uid].toSet())
+                          && request.resource.data.activeMemberIds.toSet()
+                            == resource.data.activeMemberIds.toSet()
+                              .difference([request.auth.uid].toSet()))
                     );
       allow delete: if request.auth != null
                     && request.auth.uid == resource.data.ownerId;
@@ -258,7 +277,16 @@ match /reviews/{reviewId} {
               'name',
               'memberIds'
             ])
-            && validTripChat(chatId, request.resource.data)));
+            && validTripChat(chatId, request.resource.data))
+          || (resource.data.kind == 'trip'
+            && request.auth.uid in resource.data.memberIds
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'memberIds'
+            ])
+            && request.resource.data.memberIds.toSet()
+              == resource.data.memberIds.toSet()
+                .difference([request.auth.uid].toSet())
+            && !(request.auth.uid in getAfter(/databases/$(database)/documents/trips/$(resource.data.tripId)).data.memberIds)));
 
       allow delete: if false;
 
