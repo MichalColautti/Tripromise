@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import BottomSheet from "./BottomSheet";
 import PrimaryButton from "./PrimaryButton";
@@ -50,69 +50,76 @@ export default function ReportUserSheet({
 
   return (
     <BottomSheet visible={visible} title={`Report ${userName}`} onClose={onClose}>
-      <Text style={styles.hint}>
-        Why are you reporting this user? Your report is confidential.
-      </Text>
-      <View accessibilityRole="radiogroup" style={styles.reasons}>
-        {REPORT_REASONS.map((item) => {
-          const selected = item.value === reason;
-          return (
-            <Pressable
-              key={item.value}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: selected }}
-              onPress={() => {
-                setReason(item.value);
-                setError(null);
-              }}
-              style={({ pressed }) => [
-                styles.reason,
-                selected && styles.reasonSelected,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Ionicons
-                name={selected ? "radio-button-on" : "radio-button-off"}
-                size={20}
-                color={selected ? colors.primary : colors.textMuted}
-              />
-              <Text style={styles.reasonLabel}>{item.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      <TextField
-        label="Details (optional)"
-        value={details}
-        onChangeText={setDetails}
-        placeholder="Tell us what happened"
-        maxLength={MAX_REPORT_DETAILS_LENGTH}
-        multiline
-        inputStyle={styles.detailsInput}
-        style={styles.detailsField}
-      />
-      {canBlock ? (
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: alsoBlock }}
-          onPress={() => setAlsoBlock((value) => !value)}
-          style={styles.blockRow}
-        >
-          <Ionicons
-            name={alsoBlock ? "checkbox" : "square-outline"}
-            size={21}
-            color={alsoBlock ? colors.primary : colors.textMuted}
-          />
-          <Text style={styles.blockLabel}>Also block {userName}</Text>
-        </Pressable>
-      ) : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <ScrollView
+        style={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={styles.hint}>
+          Why are you reporting this user? Your report is confidential.
+        </Text>
+        <View accessibilityRole="radiogroup" style={styles.reasons}>
+          {REPORT_REASONS.map((item) => {
+            const selected = item.value === reason;
+            return (
+              <Pressable
+                key={item.value}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected }}
+                onPress={() => {
+                  setReason(item.value);
+                  setError(null);
+                }}
+                style={({ pressed }) => [
+                  styles.reason,
+                  selected && styles.reasonSelected,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name={selected ? "radio-button-on" : "radio-button-off"}
+                  size={20}
+                  color={selected ? colors.primary : colors.textMuted}
+                />
+                <Text style={styles.reasonLabel}>{item.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <TextField
+          label="Details (optional)"
+          value={details}
+          onChangeText={setDetails}
+          placeholder="Tell us what happened"
+          maxLength={MAX_REPORT_DETAILS_LENGTH}
+          multiline
+          inputStyle={styles.detailsInput}
+          style={styles.detailsField}
+        />
+        {canBlock ? (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: alsoBlock }}
+            onPress={() => setAlsoBlock((value) => !value)}
+            style={styles.blockRow}
+          >
+            <Ionicons
+              name={alsoBlock ? "checkbox" : "square-outline"}
+              size={21}
+              color={alsoBlock ? colors.primary : colors.textMuted}
+            />
+            <Text style={styles.blockLabel}>Also block {userName}</Text>
+          </Pressable>
+        ) : null}
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+      </ScrollView>
       <PrimaryButton title="Send report" onPress={submit} loading={saving} />
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
+  scroll: { flexShrink: 1 },
   hint: {
     marginBottom: spacing.md,
     color: colors.textMuted,
