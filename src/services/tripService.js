@@ -305,19 +305,7 @@ export async function leaveTrip(tripId, userId) {
     const { id, ...next } = withMemberIndexes({
       ...trip,
       members: trip.members.filter((member) => member.id !== userId),
-      polls: trip.polls.map((poll) =>
-        poll.status === "open"
-          ? {
-              ...poll,
-              options: poll.options.map((option) => ({
-                ...option,
-                voterIds: option.voterIds.filter(
-                  (voterId) => voterId !== userId,
-                ),
-              })),
-            }
-          : poll,
-      ),
+      polls: withoutVotesFrom(trip.polls, userId),
     });
     tx.set(ref, clean(next));
     if (updateChat) {
@@ -326,6 +314,59 @@ export async function leaveTrip(tripId, userId) {
   });
 
   tripCache.delete(tripId);
+}
+
+export function canRemoveMember(trip, userId, member) {
+  return (
+    Boolean(trip && member) &&
+    trip.status === "active" &&
+    trip.ownerId === userId &&
+    member.id !== userId
+  );
+}
+
+function withoutVotesFrom(polls, userId) {
+  return polls.map((poll) =>
+    poll.status === "open"
+      ? {
+          ...poll,
+          options: poll.options.map((option) => ({
+            ...option,
+            voterIds: option.voterIds.filter((voterId) => voterId !== userId),
+          })),
+        }
+      : poll,
+  );
+}
+
+export async function removeMember(tripId, userId, memberId) {
+  const ref = doc(db, "trips", tripId);
+  const chatRef = doc(db, "chats", getTripChatId(tripId));
+
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) {
+      throw new Error("Trip not found.");
+    }
+    const trip = fromSnap(snap);
+    const member = trip.members.find((item) => item.id === memberId);
+    if (!member) {
+      return;
+    }
+    if (!canRemoveMember(trip, userId, member)) {
+      throw new Error("You can't remove this person.");
+    }
+    const next = withMemberIndexes({
+      ...trip,
+      members: trip.members.filter((item) => item.id !== memberId),
+      polls: withoutVotesFrom(trip.polls, memberId),
+    });
+    const { id, ...data } = next;
+    tx.set(ref, clean(data));
+    if (member.role !== "invited") {
+      tx.set(chatRef, tripChatData(next), { merge: true });
+    }
+  });
 }
 
 export async function declineInvitation(tripId, userId) {
