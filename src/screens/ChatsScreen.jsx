@@ -82,7 +82,9 @@ function toConversationItem(chat, friends, userId) {
     friendId,
     name,
     initials: friend?.initials || getInitials(name),
-    preview: getMessagePreview(chat, userId, false),
+    preview: chat.blockedBy.includes(userId)
+      ? "You blocked this user"
+      : getMessagePreview(chat, userId, false),
     time: formatChatTime(chat.lastMessage?.createdAt),
     unread: (chat.unreadCounts[userId] ?? 0) > 0,
   };

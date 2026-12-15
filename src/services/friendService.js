@@ -85,6 +85,9 @@ async function getRelationshipStatus(currentUserId, targetUserId) {
     ? incomingSnapshot.data().status
     : null;
 
+  if (outgoingStatus === "blocked" || incomingStatus === "blocked") {
+    return "blocked";
+  }
   if (outgoingStatus === "accepted" || incomingStatus === "accepted") {
     return "accepted";
   }
@@ -109,12 +112,13 @@ export async function searchUsers(currentUserId, searchTerm = "") {
     .filter((profileSnapshot) => profileSnapshot.id !== currentUserId)
     .map(profileFromSnapshot);
 
-  return Promise.all(
+  const results = await Promise.all(
     profiles.map(async (profile) => ({
       ...profile,
       requestStatus: await getRelationshipStatus(currentUserId, profile.id),
     })),
   );
+  return results.filter((profile) => profile.requestStatus !== "blocked");
 }
 
 export async function sendFriendRequest(fromUid, toUid) {
@@ -145,6 +149,9 @@ export async function sendFriendRequest(fromUid, toUid) {
       ? incomingSnapshot.data().status
       : null;
 
+    if (outgoingStatus === "blocked" || incomingStatus === "blocked") {
+      return "blocked";
+    }
     if (outgoingStatus === "accepted" || incomingStatus === "accepted") {
       return "accepted";
     }

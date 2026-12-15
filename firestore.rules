@@ -97,6 +97,11 @@ match /reviews/{reviewId} {
     }
 
 
+    function isBlockedFriendRequest(friendRequestId) {
+      let path = /databases/$(database)/documents/friendRequests/$(friendRequestId);
+      return exists(path) && get(path).data.status == 'blocked';
+    }
+
     match /friendRequests/{friendRequestId} {
       allow get: if signedIn()
         && ((resource == null
@@ -117,6 +122,8 @@ match /reviews/{reviewId} {
         && friendRequestId == request.resource.data.fromUid + '_'
           + request.resource.data.toUid
         && exists(/databases/$(database)/documents/userProfiles/$(request.resource.data.toUid))
+        && !isBlockedFriendRequest(request.resource.data.toUid + '_'
+          + request.resource.data.fromUid)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
@@ -126,17 +133,30 @@ match /reviews/{reviewId} {
         && request.resource.data.toUid == resource.data.toUid
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status',
-          'updatedAt'
-        ])
         && (
-          (request.auth.uid == resource.data.toUid
-            && resource.data.status == 'pending'
-            && request.resource.data.status in ['accepted', 'declined'])
-          || (request.auth.uid == resource.data.fromUid
-            && resource.data.status == 'declined'
-            && request.resource.data.status == 'pending')
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status',
+              'updatedAt'
+            ])
+            && (
+              (request.auth.uid == resource.data.toUid
+                && resource.data.status == 'pending'
+                && request.resource.data.status in ['accepted', 'declined'])
+              || (request.auth.uid == resource.data.fromUid
+                && resource.data.status == 'declined'
+                && request.resource.data.status == 'pending')
+            ))
+          // blokada: kazda ze stron, nieodwracalna (z 'blocked' nie ma wyjscia)
+          || ((request.auth.uid == resource.data.fromUid
+              || request.auth.uid == resource.data.toUid)
+            && resource.data.status != 'blocked'
+            && request.resource.data.status == 'blocked'
+            && request.resource.data.blockedBy == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status',
+              'blockedBy',
+              'updatedAt'
+            ]))
         );
     }
     function tripChanges() {
@@ -241,6 +261,65 @@ match /reviews/{reviewId} {
         in get(/databases/$(database)/documents/chats/$(chatId)).data.memberIds;
     }
 
+    function isChatUnblocked(chatId) {
+      return get(/databases/$(database)/documents/chats/$(chatId)).data
+        .get('blockedBy', []).size() == 0;
+    }
+
+    function chatChanges() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // blokada jest trwala: mozna tylko dopisac siebie, nikogo nie mozna usunac
+    function onlyOwnBlockAdded() {
+      let before = resource.data.get('blockedBy', []).toSet();
+      let after = request.resource.data.get('blockedBy', []).toSet();
+      return after.hasAll(before)
+        && after.difference(before).hasOnly([request.auth.uid]);
+    }
+
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'reporterId',
+          'reportedUserId',
+          'chatId',
+          'reason',
+          'details',
+          'status',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'reporterId',
+          'reportedUserId',
+          'chatId',
+          'reason',
+          'details',
+          'status',
+          'createdAt'
+        ])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.reportedUserId is string
+        && request.resource.data.reportedUserId != request.auth.uid
+        && request.resource.data.chatId is string
+        && request.resource.data.reason in [
+          'spam',
+          'harassment',
+          'inappropriate',
+          'fake_profile',
+          'other'
+        ]
+        && request.resource.data.details is string
+        && request.resource.data.details.size() <= 500
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time
+        && request.auth.uid in get(/databases/$(database)/documents/chats/$(request.resource.data.chatId)).data.memberIds
+        && request.resource.data.reportedUserId in get(/databases/$(database)/documents/chats/$(request.resource.data.chatId)).data.memberIds;
+
+      // zgloszenia przeglada tylko moderacja (konsola / Admin SDK)
+      allow read, update, delete: if false;
+    }
+
     match /chats/{chatId} {
       allow read: if signedIn()
         && request.auth.uid in resource.data.memberIds;
@@ -262,16 +341,18 @@ match /reviews/{reviewId} {
 
       allow update: if signedIn()
         && ((request.auth.uid in resource.data.memberIds
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            && chatChanges().hasOnly([
               'lastMessage',
               'unreadCounts',
               'mutedBy',
-              'memberNames'
+              'memberNames',
+              'blockedBy'
             ])
-            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny([
-                'lastMessage'
-              ])
-              || request.resource.data.lastMessage.senderId == request.auth.uid))
+            && (!chatChanges().hasAny(['lastMessage'])
+              || (request.resource.data.lastMessage.senderId == request.auth.uid
+                && request.resource.data.get('blockedBy', []).size() == 0))
+            && (!chatChanges().hasAny(['blockedBy'])
+              || (resource.data.kind == 'direct' && onlyOwnBlockAdded())))
           || (resource.data.kind == 'trip'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'name',
@@ -295,6 +376,7 @@ match /reviews/{reviewId} {
 
         allow create: if signedIn()
           && isChatMember(chatId)
+          && isChatUnblocked(chatId)
           && request.resource.data.keys().hasOnly([
             'senderId',
             'senderName',
