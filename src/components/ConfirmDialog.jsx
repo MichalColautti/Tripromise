@@ -32,21 +32,23 @@ export default function ConfirmDialog({
               onPress={onCancel}
               style={({ pressed }) => [styles.button, pressed && styles.pressed]}
             >
-              <Text style={styles.label}>Cancel</Text>
+              <Text style={styles.label}>{onConfirm ? "Cancel" : "Close"}</Text>
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={onConfirm}
-              style={({ pressed }) => [
-                styles.button,
-                styles.destructiveButton,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={[styles.label, styles.destructiveLabel]}>
-                {confirmLabel}
-              </Text>
-            </Pressable>
+            {onConfirm ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={onConfirm}
+                style={({ pressed }) => [
+                  styles.button,
+                  styles.destructiveButton,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.label, styles.destructiveLabel]}>
+                  {confirmLabel}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       </View>

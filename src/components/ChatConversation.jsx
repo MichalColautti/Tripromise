@@ -19,6 +19,11 @@ import {
 
 import Avatar from "./Avatar";
 import ReportUserSheet from "./ReportUserSheet";
+import { getFriendActions } from "./FriendActionsSheet";
+import {
+  BLOCK_USER_MESSAGE,
+  REMOVE_FRIEND_MESSAGE,
+} from "../constants/friendActions";
 import { colors, fonts } from "../constants/theme";
 import useAuth from "../hooks/useAuth";
 import { useChat, useChatMessages } from "../hooks/useChats";
@@ -75,55 +80,7 @@ function ChatMenu({
             ]
           : []),
       ]
-    : [
-        // po blokadzie zostaje tylko Report
-        ...(isBlocked
-          ? []
-          : [
-              {
-                label: "View profile",
-                icon: "person-circle-outline",
-                action: "profile",
-              },
-            ]),
-        ...(isBlocked
-          ? []
-          : [
-              {
-                label: isMuted ? "Unmute notifications" : "Mute notifications",
-                icon: isMuted
-                  ? "notifications-outline"
-                  : "notifications-off-outline",
-                action: "mute",
-              },
-            ]),
-        ...(isFriend && !isBlocked
-          ? [
-              {
-                label: "Remove friend",
-                icon: "person-remove-outline",
-                action: "remove",
-                destructive: true,
-              },
-            ]
-          : []),
-        ...(isBlocked
-          ? []
-          : [
-              {
-                label: "Block user",
-                icon: "ban-outline",
-                action: "block",
-                destructive: true,
-              },
-            ]),
-        {
-          label: "Report user",
-          icon: "flag-outline",
-          action: "report",
-          destructive: true,
-        },
-      ];
+    : getFriendActions({ isFriend, isMuted, isBlocked, hasChat: true });
 
   const runAction = (action) => {
     onClose();
@@ -165,7 +122,7 @@ function ChatMenu({
       onShowDialog({
         title: `Block ${chat.name}?`,
         message:
-          "This can't be undone. Neither of you will be able to send messages here or add each other as friends again. The chat history stays visible to both of you.",
+          BLOCK_USER_MESSAGE,
         actions: [
           { label: "Cancel", variant: "secondary" },
           { label: "Block", variant: "destructive", onPress: onBlock },
@@ -177,7 +134,7 @@ function ChatMenu({
       onShowDialog({
         title: `Remove ${chat.name}?`,
         message:
-          "You'll no longer be friends and won't be able to message each other. Your chat history stays. You can send a new friend request later.",
+          REMOVE_FRIEND_MESSAGE,
         actions: [
           { label: "Cancel", variant: "secondary" },
           { label: "Remove", variant: "destructive", onPress: onRemoveFriend },
