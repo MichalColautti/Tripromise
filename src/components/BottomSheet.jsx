@@ -101,6 +101,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(23, 61, 51, 0.35)",
   },
   sheet: {
+    maxHeight: "92%",
     paddingTop: 20,
     paddingHorizontal: 24,
     borderTopLeftRadius: 24,
