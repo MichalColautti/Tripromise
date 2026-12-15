@@ -73,11 +73,16 @@ function ChatMenu({
           : []),
       ]
     : [
-        {
-          label: "View profile",
-          icon: "person-circle-outline",
-          action: "profile",
-        },
+        // po blokadzie nie prowadzimy do profilu tej osoby
+        ...(isBlocked
+          ? []
+          : [
+              {
+                label: "View profile",
+                icon: "person-circle-outline",
+                action: "profile",
+              },
+            ]),
         {
           label: isMuted ? "Unmute notifications" : "Mute notifications",
           icon: isMuted ? "notifications-outline" : "notifications-off-outline",
@@ -450,10 +455,13 @@ export default function ChatConversation({ chat, onBack, onLeftTrip }) {
             <Avatar
               name={chat.name}
               size={42}
-              onPress={() =>
-                navigation.navigate("UserProfile", {
-                  userId: chat.friendId,
-                })
+              onPress={
+                isBlocked
+                  ? undefined
+                  : () =>
+                      navigation.navigate("UserProfile", {
+                        userId: chat.friendId,
+                      })
               }
             />
           )}
