@@ -42,7 +42,7 @@ export function AuthProvider({ children }) {
         setUser(null);
       },
     }),
-    [user],
+    [user, authLoading],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
