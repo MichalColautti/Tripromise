@@ -14,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import DateRangeSheet from "../../components/DateRangeSheet";
 import EditCoverSheet from "./EditCoverSheet";
 import PrimaryButton from "../../components/PrimaryButton";
+import SelectField from "../../components/SelectField";
 import ScreenHeader from "../../components/ScreenHeader";
 import TextField from "../../components/TextField";
 import TextLink from "../../components/TextLink";
@@ -23,6 +24,7 @@ import useAuth from "../../hooks/useAuth";
 import { useTrip } from "../../hooks/useTrips";
 import { saveTripEdits } from "../../services/tripService";
 import { MAX_TRIP_NAME_LENGTH } from "../createTrip/tripDraft";
+import { formatDateRange } from "../../utils/dates";
 import EditablePollCard from "./EditablePollCard";
 import NewPollSheet from "./NewPollSheet";
 
@@ -45,6 +47,10 @@ function makeDraft(trip) {
     name: trip.name ?? "",
     description: trip.description ?? "",
     destination: trip.destination ?? "",
+    destinationSource: trip.destinationSource ?? null,
+    startDate: trip.startDate ?? null,
+    endDate: trip.endDate ?? null,
+    datesSource: trip.datesSource ?? null,
     cover: trip.cover,
     polls: copyPolls(trip.polls),
   };
@@ -143,13 +149,18 @@ function EditTripForm({ trip, userId, navigation }) {
   const [coverSelection, setCoverSelection] = useState(() => trip.cover);
   const [collapsedPollIds, setCollapsedPollIds] = useState(() => new Set());
   const [dateEdit, setDateEdit] = useState(null);
+  const [tripDatesOpen, setTripDatesOpen] = useState(false);
   const [newPollOpen, setNewPollOpen] = useState(false);
   const [errors, setErrors] = useState({ name: "", polls: {} });
   const [saveError, setSaveError] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const updateField = (field, value) => {
-    setDraft((current) => ({ ...current, [field]: value }));
+    setDraft((current) => ({
+      ...current,
+      [field]: value,
+      ...(field === "destination" ? { destinationSource: "organizer" } : {}),
+    }));
     setSaveError(null);
     if (field === "name") {
       setErrors((current) => ({ ...current, name: "" }));
@@ -171,6 +182,24 @@ function EditTripForm({ trip, userId, navigation }) {
     });
   };
 
+  const deletePoll = (pollId) => {
+    setDraft((current) => ({
+      ...current,
+      polls: current.polls.filter((poll) => poll.id !== pollId),
+    }));
+    setCollapsedPollIds((current) => {
+      const next = new Set(current);
+      next.delete(pollId);
+      return next;
+    });
+    setErrors((current) => {
+      const polls = { ...current.polls };
+      delete polls[pollId];
+      return { ...current, polls };
+    });
+    setSaveError(null);
+  };
+
   const togglePoll = (pollId) => {
     setCollapsedPollIds((current) => {
       const next = new Set(current);
@@ -180,6 +209,39 @@ function EditTripForm({ trip, userId, navigation }) {
         next.add(pollId);
       }
       return next;
+    });
+  };
+
+  const reopenPoll = (poll) => {
+    const winner = poll.options.find((option) => option.id === poll.winnerId);
+    const winnerEndDate = winner?.endDate ?? winner?.startDate;
+    const tripEndDate = draft.endDate ?? draft.startDate;
+    const clearsVotedDestination =
+      poll.type === "destination" &&
+      draft.destinationSource === "vote" &&
+      winner?.label &&
+      draft.destination.trim() === winner.label.trim();
+    const clearsVotedDates =
+      poll.type === "dates" &&
+      draft.datesSource === "vote" &&
+      draft.startDate === winner?.startDate &&
+      tripEndDate === winnerEndDate;
+
+    setDraft((current) => ({
+      ...current,
+      polls: current.polls.map((currentPoll) =>
+        currentPoll.id === poll.id
+          ? { ...currentPoll, status: "open", winnerId: null }
+          : currentPoll,
+      ),
+      ...(clearsVotedDestination ? { destination: "" } : {}),
+      ...(clearsVotedDates ? { startDate: null, endDate: null } : {}),
+    }));
+    setSaveError(null);
+    setErrors((current) => {
+      const polls = { ...current.polls };
+      delete polls[poll.id];
+      return { ...current, polls };
     });
   };
 
@@ -218,6 +280,10 @@ function EditTripForm({ trip, userId, navigation }) {
         name: draft.name,
         description: draft.description,
         destination: draft.destination,
+        destinationSource: draft.destinationSource,
+        startDate: draft.startDate,
+        endDate: draft.endDate,
+        datesSource: draft.datesSource,
         cover: draft.cover,
         originalPolls,
         polls: draft.polls,
@@ -296,15 +362,37 @@ function EditTripForm({ trip, userId, navigation }) {
             inputStyle={styles.descriptionInput}
           />
 
-          <TextField
-            label="Destination"
-            value={draft.destination}
-            onChangeText={(value) => updateField("destination", value)}
-            placeholder="Add destination..."
-            maxLength={MAX_DESTINATION_LENGTH}
-            autoCapitalize="words"
-            returnKeyType="done"
-          />
+          {draft.destinationSource === "vote" ? (
+            <Text style={styles.fieldHint}>
+              Destination is decided by the trip vote.
+            </Text>
+          ) : (
+            <TextField
+              label="Destination"
+              value={draft.destination}
+              onChangeText={(value) => updateField("destination", value)}
+              placeholder="Add destination..."
+              maxLength={MAX_DESTINATION_LENGTH}
+              autoCapitalize="words"
+              returnKeyType="done"
+            />
+          )}
+
+          {draft.datesSource === "vote" ? (
+            <Text style={styles.fieldHint}>
+              Dates are decided by the trip vote.
+            </Text>
+          ) : (
+            <View style={styles.dateField}>
+              <Text style={styles.fieldLabel}>Dates</Text>
+              <SelectField
+                icon="calendar-outline"
+                value={formatDateRange(draft.startDate, draft.endDate)}
+                placeholder="Choose dates"
+                onPress={() => setTripDatesOpen(true)}
+              />
+            </View>
+          )}
 
           <View style={styles.sectionHeading}>
             <Text style={styles.sectionTitle}>Trip votes</Text>
@@ -338,6 +426,7 @@ function EditTripForm({ trip, userId, navigation }) {
                       ),
                     }))
                   }
+                  onDeletePoll={() => deletePoll(poll.id)}
                   onEditDateOption={(option) =>
                     setDateEdit({
                       pollId: poll.id,
@@ -348,13 +437,7 @@ function EditTripForm({ trip, userId, navigation }) {
                       },
                     })
                   }
-                  onReopen={() =>
-                    updatePoll(poll.id, (currentPoll) => ({
-                      ...currentPoll,
-                      status: "open",
-                      winnerId: null,
-                    }))
-                  }
+                  onReopen={() => reopenPoll(poll)}
                 />
               ))}
             </View>
@@ -380,6 +463,25 @@ function EditTripForm({ trip, userId, navigation }) {
           />
         </View>
       </KeyboardAvoidingView>
+
+      <DateRangeSheet
+        visible={tripDatesOpen}
+        title="Trip dates"
+        initialRange={{
+          startDate: draft.startDate,
+          endDate: draft.endDate,
+        }}
+        onClose={() => setTripDatesOpen(false)}
+        onConfirm={(range) => {
+          setDraft((current) => ({
+            ...current,
+            ...range,
+            datesSource: "organizer",
+          }));
+          setSaveError(null);
+          setTripDatesOpen(false);
+        }}
+      />
 
       <DateRangeSheet
         visible={Boolean(dateEdit)}
@@ -465,6 +567,22 @@ const styles = StyleSheet.create({
     height: 100,
     paddingTop: 14,
     paddingBottom: 14,
+  },
+  dateField: {
+    marginBottom: spacing.lg,
+  },
+  fieldLabel: {
+    marginBottom: spacing.sm,
+    color: colors.text,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+  },
+  fieldHint: {
+    marginBottom: spacing.lg,
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 19,
   },
   sectionHeading: {
     marginTop: spacing.sm,

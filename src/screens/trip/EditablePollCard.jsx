@@ -17,6 +17,7 @@ export default function EditablePollCard({
   onToggle,
   onChangeOption,
   onDeleteOption,
+  onDeletePoll,
   onEditDateOption,
   onReopen,
 }) {
@@ -32,38 +33,51 @@ export default function EditablePollCard({
 
   return (
     <View style={styles.card}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        onPress={onToggle}
-        style={styles.header}
-      >
-        <View style={styles.iconWrap}>
+      <View style={styles.header}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onPress={onToggle}
+          style={styles.headerMain}
+        >
+          <View style={styles.iconWrap}>
+            <Ionicons
+              name={POLL_ICONS[poll.type] ?? POLL_ICONS.custom}
+              size={18}
+              color={colors.link}
+            />
+          </View>
+          <View style={styles.headerText}>
+            <Text numberOfLines={1} style={styles.question}>
+              {poll.question}
+            </Text>
+            <Text style={styles.subtitle}>
+              {subtitle} · {totalVotes} {totalVotes === 1 ? "vote" : "votes"}
+            </Text>
+          </View>
+          <View style={[styles.status, closed && styles.closedStatus]}>
+            <Text style={[styles.statusText, closed && styles.closedStatusText]}>
+              {closed ? "Closed" : "Open"}
+            </Text>
+          </View>
           <Ionicons
-            name={POLL_ICONS[poll.type] ?? POLL_ICONS.custom}
-            size={18}
-            color={colors.link}
+            name={expanded ? "chevron-up" : "chevron-down"}
+            size={20}
+            color={colors.text}
           />
-        </View>
-        <View style={styles.headerText}>
-          <Text numberOfLines={1} style={styles.question}>
-            {poll.question}
-          </Text>
-          <Text style={styles.subtitle}>
-            {subtitle} · {totalVotes} {totalVotes === 1 ? "vote" : "votes"}
-          </Text>
-        </View>
-        <View style={[styles.status, closed && styles.closedStatus]}>
-          <Text style={[styles.statusText, closed && styles.closedStatusText]}>
-            {closed ? "Closed" : "Open"}
-          </Text>
-        </View>
-        <Ionicons
-          name={expanded ? "chevron-up" : "chevron-down"}
-          size={20}
-          color={colors.text}
-        />
-      </Pressable>
+        </Pressable>
+        {poll.type === "custom" ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Delete vote: ${poll.question}`}
+            hitSlop={8}
+            onPress={onDeletePoll}
+            style={styles.deletePollButton}
+          >
+            <Ionicons name="trash-outline" size={19} color={colors.error} />
+          </Pressable>
+        ) : null}
+      </View>
 
       {expanded ? (
         <View style={styles.body}>
@@ -164,6 +178,13 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  headerMain: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -272,6 +293,12 @@ const styles = StyleSheet.create({
   },
   deleteButton: {
     width: 26,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  deletePollButton: {
+    width: 30,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
   },
