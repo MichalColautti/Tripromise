@@ -11,8 +11,6 @@ import { db } from "./firebase";
 const CHATS = "chats";
 const FRIEND_REQUESTS = "friendRequests";
 
-// Blokada jest trwala: zamraza czat prywatny (historia zostaje widoczna
-// dla obu stron) i konczy znajomosc, bez mozliwosci ponownego zaproszenia.
 export async function blockUser(chatId, userId, blockedUserId) {
   if (!chatId || !userId || !blockedUserId || userId === blockedUserId) {
     throw new Error("Invalid block.");

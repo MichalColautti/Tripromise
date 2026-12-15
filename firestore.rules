@@ -153,7 +153,6 @@ match /reviews/{reviewId} {
                 && resource.data.status == 'declined'
                 && request.resource.data.status == 'pending')
             ))
-          // blokada: kazda ze stron, nieodwracalna (z 'blocked' nie ma wyjscia)
           || ((request.auth.uid == resource.data.fromUid
               || request.auth.uid == resource.data.toUid)
             && resource.data.status != 'blocked'
@@ -290,7 +289,6 @@ match /reviews/{reviewId} {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
-    // blokada jest trwala: mozna tylko dopisac siebie, nikogo nie mozna usunac
     function onlyOwnBlockAdded() {
       let before = resource.data.get('blockedBy', []).toSet();
       let after = request.resource.data.get('blockedBy', []).toSet();
@@ -336,7 +334,6 @@ match /reviews/{reviewId} {
         && request.auth.uid in get(/databases/$(database)/documents/chats/$(request.resource.data.chatId)).data.memberIds
         && request.resource.data.reportedUserId in get(/databases/$(database)/documents/chats/$(request.resource.data.chatId)).data.memberIds;
 
-      // zgloszenia przeglada tylko moderacja (konsola / Admin SDK)
       allow read, update, delete: if false;
     }
 
