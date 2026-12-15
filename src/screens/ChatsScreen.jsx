@@ -11,18 +11,31 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import ChatConversation from "../components/ChatConversation";
+import ConfirmDialog from "../components/ConfirmDialog";
+import FriendActionsSheet from "../components/FriendActionsSheet";
+import ReportUserSheet from "../components/ReportUserSheet";
+import {
+  BLOCK_USER_MESSAGE,
+  REMOVE_FRIEND_MESSAGE,
+} from "../constants/friendActions";
 import BrandHeader from "../components/BrandHeader";
 import { colors, fonts } from "../constants/theme";
 import useAuth from "../hooks/useAuth";
 import { useChats } from "../hooks/useChats";
 import { useTrips } from "../hooks/useTrips";
+import { blockUser } from "../services/blockService";
 import {
   ensureDirectChat,
+  getDirectChatId,
   getTripChatId,
+  isChatBlocked,
   isTripChatInSync,
+  setChatMuted,
   syncTripChat,
 } from "../services/chatService";
+import { reportUser } from "../services/reportService";
 import {
+  removeFriend,
   respondToFriendRequest as updateFriendRequest,
   searchUsers,
   sendFriendRequest as createFriendRequest,
@@ -82,7 +95,9 @@ function toConversationItem(chat, friends, userId) {
     friendId,
     name,
     initials: friend?.initials || getInitials(name),
-    preview: getMessagePreview(chat, userId, false),
+    preview: chat.blockedBy.includes(userId)
+      ? "You blocked this user"
+      : getMessagePreview(chat, userId, false),
     time: formatChatTime(chat.lastMessage?.createdAt),
     unread: (chat.unreadCounts[userId] ?? 0) > 0,
   };
@@ -158,7 +173,21 @@ function FriendAvatar({ initials, large = false, request = false, onPress }) {
 
   return avatar;
 }
-function RecentConversationCard({ conversation, onPress }) {
+function MoreButton({ name, onPress }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Options for ${name}`}
+      hitSlop={6}
+      onPress={onPress}
+      style={({ pressed }) => [styles.moreButton, pressed && styles.pressedCard]}
+    >
+      <Ionicons name="ellipsis-vertical" size={18} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
+function RecentConversationCard({ conversation, onPress, onMore }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -183,11 +212,12 @@ function RecentConversationCard({ conversation, onPress }) {
           {conversation.unread ? <View style={styles.unreadDot} /> : null}
         </View>
       </View>
+      <MoreButton name={conversation.name} onPress={onMore} />
     </Pressable>
   );
 }
 
-function OtherFriendCard({ friend, onPress, onProfilePress }) {
+function OtherFriendCard({ friend, onPress, onProfilePress, onMore }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -207,6 +237,7 @@ function OtherFriendCard({ friend, onPress, onProfilePress }) {
       <View style={styles.messageButton}>
         <Ionicons name="chatbox-outline" size={20} color={colors.link} />
       </View>
+      <MoreButton name={friend.name} onPress={onMore} />
     </Pressable>
   );
 }
@@ -324,6 +355,10 @@ export default function ChatsScreen({ navigation, route }) {
   const [travelerResults, setTravelerResults] = useState([]);
   const [friendRequests, setFriendRequests] = useState([]);
   const [friends, setFriends] = useState([]);
+  const [friendsLoaded, setFriendsLoaded] = useState(false);
+  const [friendMenu, setFriendMenu] = useState(null);
+  const [confirmState, setConfirmState] = useState(null);
+  const [reportTarget, setReportTarget] = useState(null);
   const [sendingIds, setSendingIds] = useState([]);
   const [respondingIds, setRespondingIds] = useState([]);
   const [isLoadingTravelers, setIsLoadingTravelers] = useState(false);
@@ -358,6 +393,118 @@ export default function ChatsScreen({ navigation, route }) {
     );
     return friends.filter((friend) => !recentIds.has(friend.id));
   }, [friends, recentConversations]);
+
+  const friendIds = useMemo(
+    () => new Set(friends.map((friend) => friend.id)),
+    [friends],
+  );
+
+  const openFriendMenu = (friendId, name) => {
+    const chatId = getDirectChatId(userId, friendId);
+    const chat = chats.find((item) => item.id === chatId);
+    setFriendMenu({
+      friendId,
+      name,
+      chatId: chat ? chatId : null,
+      hasChat: Boolean(chat),
+      isFriend: friendIds.has(friendId),
+      isMuted: Boolean(chat?.mutedBy.includes(userId)),
+      isBlocked: isChatBlocked(chat),
+    });
+  };
+
+  const afterSheetClosed = (callback) => setTimeout(callback, 350);
+
+  const ensureChatId = async (target) => {
+    if (target.chatId) return target.chatId;
+    if (!target.isFriend) throw new Error("No chat with this user.");
+    return ensureDirectChat(user, { id: target.friendId, name: target.name });
+  };
+
+  const showActionError = (message) => () => setChatError(message);
+
+  const runFriendAction = (action) => {
+    const target = friendMenu;
+    setFriendMenu(null);
+    if (!target || !userId) return;
+    setChatError("");
+
+    if (action === "profile") {
+      navigation.navigate("UserProfile", { userId: target.friendId });
+      return;
+    }
+    if (action === "mute") {
+      setChatMuted(target.chatId, userId, !target.isMuted).catch(
+        showActionError("Notification settings could not be updated."),
+      );
+      return;
+    }
+    if (action === "remove") {
+      afterSheetClosed(() =>
+        setConfirmState({
+          title: `Remove ${target.name}?`,
+          message: REMOVE_FRIEND_MESSAGE,
+          confirmLabel: "Remove",
+          onConfirm: () =>
+            removeFriend(userId, target.friendId).catch(
+              showActionError("We couldn’t remove this friend. Please try again."),
+            ),
+        }),
+      );
+      return;
+    }
+    if (action === "block") {
+      afterSheetClosed(() =>
+        setConfirmState({
+          title: `Block ${target.name}?`,
+          message: BLOCK_USER_MESSAGE,
+          confirmLabel: "Block",
+          onConfirm: () =>
+            ensureChatId(target)
+              .then((chatId) => blockUser(chatId, userId, target.friendId))
+              .catch(
+                showActionError("Could not block this user. Please try again."),
+              ),
+        }),
+      );
+      return;
+    }
+    if (action === "report") {
+      afterSheetClosed(() => setReportTarget(target));
+    }
+  };
+
+  const submitFriendReport = async ({ reason, details, alsoBlock }) => {
+    const target = reportTarget;
+    const chatId = await ensureChatId(target);
+    await reportUser({
+      reporterId: userId,
+      reportedUserId: target.friendId,
+      chatId,
+      reason,
+      details,
+    });
+    setReportTarget(null);
+    if (alsoBlock) {
+      await blockUser(chatId, userId, target.friendId).catch(
+        showActionError("Your report was sent, but we couldn't block this user."),
+      );
+    }
+    afterSheetClosed(() =>
+      setConfirmState({
+        title: "Report sent",
+        message: alsoBlock
+          ? `Thanks for letting us know. ${target.name} has been blocked.`
+          : "Thanks for letting us know. We'll review this report.",
+      }),
+    );
+  };
+
+  const confirmFriendAction = () => {
+    const current = confirmState;
+    setConfirmState(null);
+    current?.onConfirm?.();
+  };
 
   const activeChat =
     selectedChat?.kind === "trip"
@@ -452,6 +599,7 @@ export default function ChatsScreen({ navigation, route }) {
     if (!user?.id) {
       setFriendRequests([]);
       setFriends([]);
+      setFriendsLoaded(false);
       setFriendRequestsLoaded(false);
       return undefined;
     }
@@ -475,7 +623,10 @@ export default function ChatsScreen({ navigation, route }) {
     );
     const unsubscribeFriends = subscribeFriends(
       user.id,
-      setFriends,
+      (nextFriends) => {
+        setFriends(nextFriends);
+        setFriendsLoaded(true);
+      },
       handleRelationshipError,
     );
 
@@ -573,6 +724,11 @@ export default function ChatsScreen({ navigation, route }) {
           <ChatConversation
             key={activeChat.id}
             chat={activeChat}
+            isFriend={
+              activeChat.kind === "trip" || !friendsLoaded
+                ? undefined
+                : friendIds.has(activeChat.friendId)
+            }
             onBack={leaveChat}
             onLeftTrip={() => {
               setReturnToTripId(null);
@@ -828,6 +984,12 @@ export default function ChatsScreen({ navigation, route }) {
                           key={conversation.id}
                           conversation={conversation}
                           onPress={() => openChat(conversation, "friend")}
+                          onMore={() =>
+                            openFriendMenu(
+                              conversation.friendId,
+                              conversation.name,
+                            )
+                          }
                         />
                       ))
                     ) : (
@@ -861,6 +1023,7 @@ export default function ChatsScreen({ navigation, route }) {
                           key={friend.id}
                           friend={friend}
                           onPress={() => openFriendChat(friend)}
+                          onMore={() => openFriendMenu(friend.id, friend.name)}
                           onProfilePress={() =>
                             navigation.navigate("UserProfile", {
                               userId: friend.id,
@@ -896,6 +1059,26 @@ export default function ChatsScreen({ navigation, route }) {
           </ScrollView>
         </>
       )}
+      <FriendActionsSheet
+        target={friendMenu}
+        onClose={() => setFriendMenu(null)}
+        onAction={runFriendAction}
+      />
+      <ReportUserSheet
+        visible={Boolean(reportTarget)}
+        userName={reportTarget?.name ?? ""}
+        canBlock={!reportTarget?.isBlocked}
+        onClose={() => setReportTarget(null)}
+        onSubmit={submitFriendReport}
+      />
+      <ConfirmDialog
+        visible={Boolean(confirmState)}
+        title={confirmState?.title ?? ""}
+        message={confirmState?.message}
+        confirmLabel={confirmState?.confirmLabel}
+        onConfirm={confirmState?.onConfirm ? confirmFriendAction : undefined}
+        onCancel={() => setConfirmState(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -1545,6 +1728,14 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 11,
     lineHeight: 15,
+  },
+  moreButton: {
+    width: 32,
+    height: 40,
+    marginLeft: 4,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 16,
   },
   messageButton: {
     width: 40,

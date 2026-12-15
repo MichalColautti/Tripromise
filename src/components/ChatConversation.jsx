@@ -18,15 +18,25 @@ import {
 } from "react-native-safe-area-context";
 
 import Avatar from "./Avatar";
+import ReportUserSheet from "./ReportUserSheet";
+import { getFriendActions } from "./FriendActionsSheet";
+import {
+  BLOCK_USER_MESSAGE,
+  REMOVE_FRIEND_MESSAGE,
+} from "../constants/friendActions";
 import { colors, fonts } from "../constants/theme";
 import useAuth from "../hooks/useAuth";
 import { useChat, useChatMessages } from "../hooks/useChats";
 import {
   MAX_MESSAGE_LENGTH,
+  isChatBlocked,
   markChatRead,
   sendMessage as sendChatMessage,
   setChatMuted,
 } from "../services/chatService";
+import { blockUser } from "../services/blockService";
+import { removeFriend } from "../services/friendService";
+import { reportUser } from "../services/reportService";
 import { leaveTrip } from "../services/tripService";
 import { formatMessageTime } from "../utils/dates";
 import { useNavigation } from "@react-navigation/native";
@@ -34,9 +44,14 @@ import { useNavigation } from "@react-navigation/native";
 function ChatMenu({
   chat,
   isMuted,
+  isBlocked,
+  isFriend,
   onMute,
   onClose,
   onLeave,
+  onBlock,
+  onRemoveFriend,
+  onReport,
   onShowDialog,
 }) {
   const navigation = useNavigation();
@@ -65,30 +80,7 @@ function ChatMenu({
             ]
           : []),
       ]
-    : [
-        {
-          label: "View profile",
-          icon: "person-circle-outline",
-          action: "profile",
-        },
-        {
-          label: isMuted ? "Unmute notifications" : "Mute notifications",
-          icon: isMuted ? "notifications-outline" : "notifications-off-outline",
-          action: "mute",
-        },
-        {
-          label: "Block user",
-          icon: "ban-outline",
-          action: "block",
-          destructive: true,
-        },
-        {
-          label: "Report user",
-          icon: "flag-outline",
-          action: "report",
-          destructive: true,
-        },
-      ];
+    : getFriendActions({ isFriend, isMuted, isBlocked, hasChat: true });
 
   const runAction = (action) => {
     onClose();
@@ -126,19 +118,33 @@ function ChatMenu({
       });
       return;
     }
-    const title =
-      action === "block" ? `Block ${chat.name}?` : `Report ${chat.name}?`;
-    onShowDialog({
-      title,
-      message: "This action is a demo and won’t be sent.",
-      actions: [
-        { label: "Cancel", variant: "secondary" },
-        {
-          label: action === "block" ? "Block" : "Report",
-          variant: "destructive",
-        },
-      ],
-    });
+    if (action === "block") {
+      onShowDialog({
+        title: `Block ${chat.name}?`,
+        message:
+          BLOCK_USER_MESSAGE,
+        actions: [
+          { label: "Cancel", variant: "secondary" },
+          { label: "Block", variant: "destructive", onPress: onBlock },
+        ],
+      });
+      return;
+    }
+    if (action === "remove") {
+      onShowDialog({
+        title: `Remove ${chat.name}?`,
+        message:
+          REMOVE_FRIEND_MESSAGE,
+        actions: [
+          { label: "Cancel", variant: "secondary" },
+          { label: "Remove", variant: "destructive", onPress: onRemoveFriend },
+        ],
+      });
+      return;
+    }
+    if (action === "report") {
+      onReport();
+    }
   };
 
   return (
@@ -237,7 +243,12 @@ function isSameGroup(first, second) {
   return second.createdAt - first.createdAt <= GROUP_WINDOW_MS;
 }
 
-export default function ChatConversation({ chat, onBack, onLeftTrip }) {
+export default function ChatConversation({
+  chat,
+  isFriend,
+  onBack,
+  onLeftTrip,
+}) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { user } = useAuth();
@@ -248,8 +259,14 @@ export default function ChatConversation({ chat, onBack, onLeftTrip }) {
   const [draft, setDraft] = useState("");
   const [menuVisible, setMenuVisible] = useState(false);
   const [dialog, setDialog] = useState(null);
+  const [reportVisible, setReportVisible] = useState(false);
   const userId = user?.id;
   const isMuted = Boolean(liveChat?.mutedBy.includes(userId));
+  const isBlocked = isChatBlocked(liveChat);
+  const isBlockedByMe = Boolean(liveChat?.blockedBy.includes(userId));
+  const isFormerFriend =
+    chat.kind !== "trip" && isFriend === false && !isBlocked;
+  const isReadOnly = isBlocked || isFormerFriend;
   const unreadCount = liveChat?.unreadCounts[userId] ?? 0;
   const participantCount =
     chat.participantCount ?? liveChat?.memberIds.length ?? 0;
@@ -371,7 +388,46 @@ export default function ChatConversation({ chat, onBack, onLeftTrip }) {
     );
   };
 
-  const canSend = Boolean(draft.trim()) && Boolean(liveChat);
+  const handleBlock = () => {
+    if (!userId || !chat.friendId) return;
+    blockUser(chat.id, userId, chat.friendId).catch(() =>
+      showFailure("Could not block this user. Please try again."),
+    );
+  };
+
+  const submitReport = async ({ reason, details, alsoBlock }) => {
+    if (!userId || !chat.friendId) {
+      throw new Error("Missing report data.");
+    }
+    await reportUser({
+      reporterId: userId,
+      reportedUserId: chat.friendId,
+      chatId: chat.id,
+      reason,
+      details,
+    });
+    setReportVisible(false);
+    if (alsoBlock) {
+      await blockUser(chat.id, userId, chat.friendId).catch(() =>
+        showFailure("Your report was sent, but we couldn't block this user."),
+      );
+    }
+    showDialog({
+      title: "Report sent",
+      message: alsoBlock
+        ? `Thanks for letting us know. ${chat.name} has been blocked.`
+        : "Thanks for letting us know. We'll review this report.",
+    });
+  };
+
+  const handleRemoveFriend = () => {
+    if (!userId || !chat.friendId) return;
+    removeFriend(userId, chat.friendId).catch(() =>
+      showFailure("Could not remove this friend. Please try again."),
+    );
+  };
+
+  const canSend = Boolean(draft.trim()) && Boolean(liveChat) && !isReadOnly;
 
 
   return (
@@ -402,10 +458,13 @@ export default function ChatConversation({ chat, onBack, onLeftTrip }) {
             <Avatar
               name={chat.name}
               size={42}
-              onPress={() =>
-                navigation.navigate("UserProfile", {
-                  userId: chat.friendId,
-                })
+              onPress={
+                isBlocked
+                  ? undefined
+                  : () =>
+                      navigation.navigate("UserProfile", {
+                        userId: chat.friendId,
+                      })
               }
             />
           )}
@@ -418,6 +477,7 @@ export default function ChatConversation({ chat, onBack, onLeftTrip }) {
                 ? `${participantCount} participants`
                 : "Tripromise friend"}
               {isMuted ? " · Muted" : ""}
+              {isBlockedByMe ? " · Blocked" : ""}
             </Text>
           </View>
           <View style={styles.optionsButtonWrap}>
@@ -465,44 +525,71 @@ export default function ChatConversation({ chat, onBack, onLeftTrip }) {
           />
         </View>
 
-        <View style={styles.composer}>
-          <TextInput
-            accessibilityLabel="Message"
-            maxLength={MAX_MESSAGE_LENGTH}
-            multiline
-            onChangeText={setDraft}
-            onSubmitEditing={sendMessage}
-            placeholder="Message"
-            placeholderTextColor={colors.textMuted}
-            returnKeyType="send"
-            style={styles.messageInput}
-            value={draft}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            accessibilityState={{ disabled: !canSend }}
-            disabled={!canSend}
-            onPress={sendMessage}
-            style={[
-              styles.sendButton,
-              !canSend && styles.sendButtonDisabled,
-            ]}
-          >
-            <Ionicons name="arrow-up" size={21} color={colors.surface} />
-          </Pressable>
-        </View>
+        {isReadOnly ? (
+          <View accessibilityRole="summary" style={styles.blockedNotice}>
+            <Ionicons name="ban-outline" size={18} color={colors.textMuted} />
+            <Text style={styles.blockedText}>
+              {isFormerFriend
+                ? `You're no longer friends with ${chat.name}. Send a friend request to keep chatting.`
+                : isBlockedByMe
+                  ? `You blocked ${chat.name}. This conversation is read-only.`
+                  : "You can't reply to this conversation."}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.composer}>
+            <TextInput
+              accessibilityLabel="Message"
+              maxLength={MAX_MESSAGE_LENGTH}
+              multiline
+              onChangeText={setDraft}
+              onSubmitEditing={sendMessage}
+              placeholder="Message"
+              placeholderTextColor={colors.textMuted}
+              returnKeyType="send"
+              style={styles.messageInput}
+              value={draft}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              accessibilityState={{ disabled: !canSend }}
+              disabled={!canSend}
+              onPress={sendMessage}
+              style={[
+                styles.sendButton,
+                !canSend && styles.sendButtonDisabled,
+              ]}
+            >
+              <Ionicons name="arrow-up" size={21} color={colors.surface} />
+            </Pressable>
+          </View>
+        )}
       </KeyboardAvoidingView>
       {menuVisible ? (
         <ChatMenu
           chat={chat}
           isMuted={isMuted}
+          isBlocked={isBlocked}
+          isFriend={isFriend}
           onMute={toggleMuted}
           onClose={() => setMenuVisible(false)}
           onLeave={handleLeaveTrip}
+          onBlock={handleBlock}
+          onRemoveFriend={handleRemoveFriend}
+          onReport={() => setReportVisible(true)}
           onShowDialog={showDialog}
         />
       ) : null}
+      {isGroup ? null : (
+        <ReportUserSheet
+          visible={reportVisible}
+          userName={chat.name}
+          canBlock={!isBlocked}
+          onClose={() => setReportVisible(false)}
+          onSubmit={submitReport}
+        />
+      )}
       {dialog ? (
         <Modal
           animationType="fade"
@@ -700,6 +787,24 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   sendButtonDisabled: { opacity: 0.55 },
+  blockedNotice: {
+    minHeight: 64,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  blockedText: {
+    flex: 1,
+    color: colors.textMuted,
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    lineHeight: 17,
+  },
   menuDismiss: { ...StyleSheet.absoluteFillObject, zIndex: 2 },
   menu: {
     position: "absolute",

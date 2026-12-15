@@ -14,6 +14,7 @@ import {
   startAt,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 
 import { db } from "./firebase";
@@ -85,6 +86,9 @@ async function getRelationshipStatus(currentUserId, targetUserId) {
     ? incomingSnapshot.data().status
     : null;
 
+  if (outgoingStatus === "blocked" || incomingStatus === "blocked") {
+    return "blocked";
+  }
   if (outgoingStatus === "accepted" || incomingStatus === "accepted") {
     return "accepted";
   }
@@ -109,12 +113,13 @@ export async function searchUsers(currentUserId, searchTerm = "") {
     .filter((profileSnapshot) => profileSnapshot.id !== currentUserId)
     .map(profileFromSnapshot);
 
-  return Promise.all(
+  const results = await Promise.all(
     profiles.map(async (profile) => ({
       ...profile,
       requestStatus: await getRelationshipStatus(currentUserId, profile.id),
     })),
   );
+  return results.filter((profile) => profile.requestStatus !== "blocked");
 }
 
 export async function sendFriendRequest(fromUid, toUid) {
@@ -145,6 +150,9 @@ export async function sendFriendRequest(fromUid, toUid) {
       ? incomingSnapshot.data().status
       : null;
 
+    if (outgoingStatus === "blocked" || incomingStatus === "blocked") {
+      return "blocked";
+    }
     if (outgoingStatus === "accepted" || incomingStatus === "accepted") {
       return "accepted";
     }
@@ -278,4 +286,25 @@ export async function respondToFriendRequest(requestId, status) {
     status,
     updatedAt: serverTimestamp(),
   });
+}
+
+export async function removeFriend(userId, friendId) {
+  if (!userId || !friendId || userId === friendId) {
+    throw new Error("A friendship needs two different users.");
+  }
+
+  const snapshots = await Promise.all([
+    getDoc(doc(db, FRIEND_REQUESTS, requestDocumentId(userId, friendId))),
+    getDoc(doc(db, FRIEND_REQUESTS, requestDocumentId(friendId, userId))),
+  ]);
+  const accepted = snapshots.filter(
+    (snapshot) => snapshot.exists() && snapshot.data().status === "accepted",
+  );
+  if (accepted.length === 0) {
+    return;
+  }
+
+  const batch = writeBatch(db);
+  accepted.forEach((snapshot) => batch.delete(snapshot.ref));
+  await batch.commit();
 }

@@ -41,6 +41,7 @@ function chatFromSnapshot(snapshot) {
     memberIds: data.memberIds ?? [],
     memberNames: data.memberNames ?? {},
     mutedBy: data.mutedBy ?? [],
+    blockedBy: data.blockedBy ?? [],
     unreadCounts: data.unreadCounts ?? {},
     lastMessage: data.lastMessage
       ? {
@@ -64,6 +65,10 @@ function messageFromSnapshot(snapshot) {
 
 function lastActivity(chat) {
   return chat.lastMessage?.createdAt?.getTime() ?? 0;
+}
+
+export function isChatBlocked(chat) {
+  return (chat?.blockedBy?.length ?? 0) > 0;
 }
 
 export function getTripChatId(tripId) {
@@ -159,6 +164,9 @@ export async function sendMessage(chat, user, text) {
   }
   if (trimmed.length > MAX_MESSAGE_LENGTH) {
     throw new Error("Message is too long.");
+  }
+  if (isChatBlocked(chat)) {
+    throw new Error("This conversation is blocked.");
   }
 
   const senderName = displayName(user);
