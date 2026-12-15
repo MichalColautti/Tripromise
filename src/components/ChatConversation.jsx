@@ -73,7 +73,6 @@ function ChatMenu({
           : []),
       ]
     : [
-        // po blokadzie zostaje tylko Report
         ...(isBlocked
           ? []
           : [
