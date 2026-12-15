@@ -79,6 +79,7 @@ match /reviews/{reviewId} {
           'fromUid',
           'toUid',
           'status',
+          'blockedBy',
           'createdAt',
           'updatedAt'
         ])
@@ -118,7 +119,13 @@ match /reviews/{reviewId} {
         && validFriendRequestShape(request.resource.data)
         && request.resource.data.fromUid == request.auth.uid
         && request.resource.data.toUid != request.auth.uid
-        && request.resource.data.status == 'pending'
+        && (
+          (request.resource.data.status == 'pending'
+            && !('blockedBy' in request.resource.data))
+          // blokada osoby, z ktora nie ma juz zadnego zaproszenia
+          || (request.resource.data.status == 'blocked'
+            && request.resource.data.blockedBy == request.auth.uid)
+        )
         && friendRequestId == request.resource.data.fromUid + '_'
           + request.resource.data.toUid
         && exists(/databases/$(database)/documents/userProfiles/$(request.resource.data.toUid))
@@ -158,6 +165,12 @@ match /reviews/{reviewId} {
               'updatedAt'
             ]))
         );
+
+      // usuniecie ze znajomych: kazda ze stron, tylko zaakceptowane
+      allow delete: if signedIn()
+        && (request.auth.uid == resource.data.fromUid
+          || request.auth.uid == resource.data.toUid)
+        && resource.data.status == 'accepted';
     }
     function tripChanges() {
       return request.resource.data.diff(resource.data).affectedKeys();
@@ -259,6 +272,13 @@ match /reviews/{reviewId} {
     function isChatMember(chatId) {
       return request.auth.uid
         in get(/databases/$(database)/documents/chats/$(chatId)).data.memberIds;
+    }
+
+    // w czacie prywatnym pisac moga tylko aktualni znajomi
+    function canWriteInChat(chatId) {
+      let chat = get(/databases/$(database)/documents/chats/$(chatId)).data;
+      return chat.kind != 'direct'
+        || areFriends(chat.memberIds[0], chat.memberIds[1]);
     }
 
     function isChatUnblocked(chatId) {
@@ -377,6 +397,7 @@ match /reviews/{reviewId} {
         allow create: if signedIn()
           && isChatMember(chatId)
           && isChatUnblocked(chatId)
+          && canWriteInChat(chatId)
           && request.resource.data.keys().hasOnly([
             'senderId',
             'senderName',

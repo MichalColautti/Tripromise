@@ -26,10 +26,9 @@ export async function blockUser(chatId, userId, blockedUserId) {
 
   const batch = writeBatch(db);
   batch.update(doc(db, CHATS, chatId), { blockedBy: arrayUnion(userId) });
-  requestSnapshots
-    .filter(
-      (snapshot) => snapshot.exists() && snapshot.data().status !== "blocked",
-    )
+  const existing = requestSnapshots.filter((snapshot) => snapshot.exists());
+  existing
+    .filter((snapshot) => snapshot.data().status !== "blocked")
     .forEach((snapshot) => {
       batch.update(snapshot.ref, {
         status: "blocked",
@@ -37,5 +36,17 @@ export async function blockUser(chatId, userId, blockedUserId) {
         updatedAt: serverTimestamp(),
       });
     });
+  // np. po usunieciu ze znajomych nie ma juz zadnego zaproszenia:
+  // zapisujemy blokade, zeby nie dalo sie zaprosic ponownie
+  if (existing.length === 0) {
+    batch.set(requestRefs[0], {
+      fromUid: userId,
+      toUid: blockedUserId,
+      status: "blocked",
+      blockedBy: userId,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
   await batch.commit();
 }

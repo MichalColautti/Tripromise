@@ -30,6 +30,7 @@ import {
   setChatMuted,
 } from "../services/chatService";
 import { blockUser } from "../services/blockService";
+import { removeFriend } from "../services/friendService";
 import { reportUser } from "../services/reportService";
 import { leaveTrip } from "../services/tripService";
 import { formatMessageTime } from "../utils/dates";
@@ -39,10 +40,12 @@ function ChatMenu({
   chat,
   isMuted,
   isBlocked,
+  isFriend,
   onMute,
   onClose,
   onLeave,
   onBlock,
+  onRemoveFriend,
   onReport,
   onShowDialog,
 }) {
@@ -94,6 +97,16 @@ function ChatMenu({
                 action: "mute",
               },
             ]),
+        ...(isFriend && !isBlocked
+          ? [
+              {
+                label: "Remove friend",
+                icon: "person-remove-outline",
+                action: "remove",
+                destructive: true,
+              },
+            ]
+          : []),
         ...(isBlocked
           ? []
           : [
@@ -156,6 +169,18 @@ function ChatMenu({
         actions: [
           { label: "Cancel", variant: "secondary" },
           { label: "Block", variant: "destructive", onPress: onBlock },
+        ],
+      });
+      return;
+    }
+    if (action === "remove") {
+      onShowDialog({
+        title: `Remove ${chat.name}?`,
+        message:
+          "You'll no longer be friends and won't be able to message each other. Your chat history stays. You can send a new friend request later.",
+        actions: [
+          { label: "Cancel", variant: "secondary" },
+          { label: "Remove", variant: "destructive", onPress: onRemoveFriend },
         ],
       });
       return;
@@ -261,7 +286,12 @@ function isSameGroup(first, second) {
   return second.createdAt - first.createdAt <= GROUP_WINDOW_MS;
 }
 
-export default function ChatConversation({ chat, onBack, onLeftTrip }) {
+export default function ChatConversation({
+  chat,
+  isFriend,
+  onBack,
+  onLeftTrip,
+}) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { user } = useAuth();
@@ -277,6 +307,10 @@ export default function ChatConversation({ chat, onBack, onLeftTrip }) {
   const isMuted = Boolean(liveChat?.mutedBy.includes(userId));
   const isBlocked = isChatBlocked(liveChat);
   const isBlockedByMe = Boolean(liveChat?.blockedBy.includes(userId));
+  // isFriend === undefined: lista znajomych jeszcze sie laduje
+  const isFormerFriend =
+    chat.kind !== "trip" && isFriend === false && !isBlocked;
+  const isReadOnly = isBlocked || isFormerFriend;
   const unreadCount = liveChat?.unreadCounts[userId] ?? 0;
   const participantCount =
     chat.participantCount ?? liveChat?.memberIds.length ?? 0;
@@ -430,7 +464,14 @@ export default function ChatConversation({ chat, onBack, onLeftTrip }) {
     });
   };
 
-  const canSend = Boolean(draft.trim()) && Boolean(liveChat) && !isBlocked;
+  const handleRemoveFriend = () => {
+    if (!userId || !chat.friendId) return;
+    removeFriend(userId, chat.friendId).catch(() =>
+      showFailure("Could not remove this friend. Please try again."),
+    );
+  };
+
+  const canSend = Boolean(draft.trim()) && Boolean(liveChat) && !isReadOnly;
 
 
   return (
@@ -528,13 +569,15 @@ export default function ChatConversation({ chat, onBack, onLeftTrip }) {
           />
         </View>
 
-        {isBlocked ? (
+        {isReadOnly ? (
           <View accessibilityRole="summary" style={styles.blockedNotice}>
             <Ionicons name="ban-outline" size={18} color={colors.textMuted} />
             <Text style={styles.blockedText}>
-              {isBlockedByMe
-                ? `You blocked ${chat.name}. This conversation is read-only.`
-                : "You can't reply to this conversation."}
+              {isFormerFriend
+                ? `You're no longer friends with ${chat.name}. Send a friend request to keep chatting.`
+                : isBlockedByMe
+                  ? `You blocked ${chat.name}. This conversation is read-only.`
+                  : "You can't reply to this conversation."}
             </Text>
           </View>
         ) : (
@@ -572,10 +615,12 @@ export default function ChatConversation({ chat, onBack, onLeftTrip }) {
           chat={chat}
           isMuted={isMuted}
           isBlocked={isBlocked}
+          isFriend={isFriend}
           onMute={toggleMuted}
           onClose={() => setMenuVisible(false)}
           onLeave={handleLeaveTrip}
           onBlock={handleBlock}
+          onRemoveFriend={handleRemoveFriend}
           onReport={() => setReportVisible(true)}
           onShowDialog={showDialog}
         />

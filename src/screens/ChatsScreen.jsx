@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import ChatConversation from "../components/ChatConversation";
+import ConfirmDialog from "../components/ConfirmDialog";
 import BrandHeader from "../components/BrandHeader";
 import { colors, fonts } from "../constants/theme";
 import useAuth from "../hooks/useAuth";
@@ -23,6 +24,7 @@ import {
   syncTripChat,
 } from "../services/chatService";
 import {
+  removeFriend,
   respondToFriendRequest as updateFriendRequest,
   searchUsers,
   sendFriendRequest as createFriendRequest,
@@ -160,7 +162,24 @@ function FriendAvatar({ initials, large = false, request = false, onPress }) {
 
   return avatar;
 }
-function RecentConversationCard({ conversation, onPress }) {
+function RemoveFriendButton({ name, onPress }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Remove ${name} from friends`}
+      hitSlop={6}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.removeFriendButton,
+        pressed && styles.pressedCard,
+      ]}
+    >
+      <Ionicons name="person-remove-outline" size={18} color={colors.error} />
+    </Pressable>
+  );
+}
+
+function RecentConversationCard({ conversation, onPress, onRemove }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -185,11 +204,14 @@ function RecentConversationCard({ conversation, onPress }) {
           {conversation.unread ? <View style={styles.unreadDot} /> : null}
         </View>
       </View>
+      {onRemove ? (
+        <RemoveFriendButton name={conversation.name} onPress={onRemove} />
+      ) : null}
     </Pressable>
   );
 }
 
-function OtherFriendCard({ friend, onPress, onProfilePress }) {
+function OtherFriendCard({ friend, onPress, onProfilePress, onRemove }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -206,6 +228,7 @@ function OtherFriendCard({ friend, onPress, onProfilePress }) {
         <Text style={styles.friendLocation}>{friend.location}</Text>
       </View>
 
+      <RemoveFriendButton name={friend.name} onPress={onRemove} />
       <View style={styles.messageButton}>
         <Ionicons name="chatbox-outline" size={20} color={colors.link} />
       </View>
@@ -326,6 +349,8 @@ export default function ChatsScreen({ navigation, route }) {
   const [travelerResults, setTravelerResults] = useState([]);
   const [friendRequests, setFriendRequests] = useState([]);
   const [friends, setFriends] = useState([]);
+  const [friendsLoaded, setFriendsLoaded] = useState(false);
+  const [friendToRemove, setFriendToRemove] = useState(null);
   const [sendingIds, setSendingIds] = useState([]);
   const [respondingIds, setRespondingIds] = useState([]);
   const [isLoadingTravelers, setIsLoadingTravelers] = useState(false);
@@ -360,6 +385,21 @@ export default function ChatsScreen({ navigation, route }) {
     );
     return friends.filter((friend) => !recentIds.has(friend.id));
   }, [friends, recentConversations]);
+
+  const friendIds = useMemo(
+    () => new Set(friends.map((friend) => friend.id)),
+    [friends],
+  );
+
+  const confirmRemoveFriend = () => {
+    const friend = friendToRemove;
+    setFriendToRemove(null);
+    if (!userId || !friend) return;
+    setChatError("");
+    removeFriend(userId, friend.id).catch(() =>
+      setChatError("We couldn’t remove this friend. Please try again."),
+    );
+  };
 
   const activeChat =
     selectedChat?.kind === "trip"
@@ -454,6 +494,7 @@ export default function ChatsScreen({ navigation, route }) {
     if (!user?.id) {
       setFriendRequests([]);
       setFriends([]);
+      setFriendsLoaded(false);
       setFriendRequestsLoaded(false);
       return undefined;
     }
@@ -477,7 +518,10 @@ export default function ChatsScreen({ navigation, route }) {
     );
     const unsubscribeFriends = subscribeFriends(
       user.id,
-      setFriends,
+      (nextFriends) => {
+        setFriends(nextFriends);
+        setFriendsLoaded(true);
+      },
       handleRelationshipError,
     );
 
@@ -575,6 +619,11 @@ export default function ChatsScreen({ navigation, route }) {
           <ChatConversation
             key={activeChat.id}
             chat={activeChat}
+            isFriend={
+              activeChat.kind === "trip" || !friendsLoaded
+                ? undefined
+                : friendIds.has(activeChat.friendId)
+            }
             onBack={leaveChat}
             onLeftTrip={() => {
               setReturnToTripId(null);
@@ -830,6 +879,15 @@ export default function ChatsScreen({ navigation, route }) {
                           key={conversation.id}
                           conversation={conversation}
                           onPress={() => openChat(conversation, "friend")}
+                          onRemove={
+                            friendIds.has(conversation.friendId)
+                              ? () =>
+                                  setFriendToRemove({
+                                    id: conversation.friendId,
+                                    name: conversation.name,
+                                  })
+                              : undefined
+                          }
                         />
                       ))
                     ) : (
@@ -863,6 +921,7 @@ export default function ChatsScreen({ navigation, route }) {
                           key={friend.id}
                           friend={friend}
                           onPress={() => openFriendChat(friend)}
+                          onRemove={() => setFriendToRemove(friend)}
                           onProfilePress={() =>
                             navigation.navigate("UserProfile", {
                               userId: friend.id,
@@ -898,6 +957,14 @@ export default function ChatsScreen({ navigation, route }) {
           </ScrollView>
         </>
       )}
+      <ConfirmDialog
+        visible={Boolean(friendToRemove)}
+        title={`Remove ${friendToRemove?.name ?? "friend"}?`}
+        message="You'll no longer be friends and won't be able to message each other. Your chat history stays. You can send a new friend request later."
+        confirmLabel="Remove"
+        onConfirm={confirmRemoveFriend}
+        onCancel={() => setFriendToRemove(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -1547,6 +1614,16 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 11,
     lineHeight: 15,
+  },
+  removeFriendButton: {
+    width: 36,
+    height: 36,
+    marginLeft: 8,
+    marginRight: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 18,
+    backgroundColor: "#FCEAE6",
   },
   messageButton: {
     width: 40,

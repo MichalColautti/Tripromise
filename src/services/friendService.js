@@ -14,6 +14,7 @@ import {
   startAt,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 
 import { db } from "./firebase";
@@ -285,4 +286,27 @@ export async function respondToFriendRequest(requestId, status) {
     status,
     updatedAt: serverTimestamp(),
   });
+}
+
+// Usuniecie znajomego: kasuje zaakceptowane zaproszenie (w dowolnym kierunku).
+// Czat zostaje jako historia; obie strony moga pozniej znow sie zaprosic.
+export async function removeFriend(userId, friendId) {
+  if (!userId || !friendId || userId === friendId) {
+    throw new Error("A friendship needs two different users.");
+  }
+
+  const snapshots = await Promise.all([
+    getDoc(doc(db, FRIEND_REQUESTS, requestDocumentId(userId, friendId))),
+    getDoc(doc(db, FRIEND_REQUESTS, requestDocumentId(friendId, userId))),
+  ]);
+  const accepted = snapshots.filter(
+    (snapshot) => snapshot.exists() && snapshot.data().status === "accepted",
+  );
+  if (accepted.length === 0) {
+    return;
+  }
+
+  const batch = writeBatch(db);
+  accepted.forEach((snapshot) => batch.delete(snapshot.ref));
+  await batch.commit();
 }
