@@ -288,8 +288,6 @@ export async function respondToFriendRequest(requestId, status) {
   });
 }
 
-// Usuniecie znajomego: kasuje zaakceptowane zaproszenie (w dowolnym kierunku).
-// Czat zostaje jako historia; obie strony moga pozniej znow sie zaprosic.
 export async function removeFriend(userId, friendId) {
   if (!userId || !friendId || userId === friendId) {
     throw new Error("A friendship needs two different users.");

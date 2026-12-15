@@ -413,7 +413,6 @@ export default function ChatsScreen({ navigation, route }) {
     });
   };
 
-  // Modal na iOS nie otworzy sie, dopoki poprzedni sie nie zamknie.
   const afterSheetClosed = (callback) => setTimeout(callback, 350);
 
   const ensureChatId = async (target) => {

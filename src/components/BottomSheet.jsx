@@ -20,8 +20,6 @@ const OPEN_DURATION = 280;
 const CLOSE_DURATION = 200;
 const useNativeDriver = Platform.OS !== "web";
 
-// Tlo zostaje na miejscu i tylko plynnie sie pojawia (opacity),
-// a sam panel wysuwa sie od dolu.
 export default function BottomSheet({ visible, title, onClose, children }) {
   const insets = useSafeAreaInsets();
   const [mounted, setMounted] = useState(visible);

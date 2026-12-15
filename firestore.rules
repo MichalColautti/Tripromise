@@ -122,7 +122,6 @@ match /reviews/{reviewId} {
         && (
           (request.resource.data.status == 'pending'
             && !('blockedBy' in request.resource.data))
-          // blokada osoby, z ktora nie ma juz zadnego zaproszenia
           || (request.resource.data.status == 'blocked'
             && request.resource.data.blockedBy == request.auth.uid)
         )
@@ -165,7 +164,6 @@ match /reviews/{reviewId} {
             ]))
         );
 
-      // usuniecie ze znajomych: kazda ze stron, tylko zaakceptowane
       allow delete: if signedIn()
         && (request.auth.uid == resource.data.fromUid
           || request.auth.uid == resource.data.toUid)
@@ -273,7 +271,6 @@ match /reviews/{reviewId} {
         in get(/databases/$(database)/documents/chats/$(chatId)).data.memberIds;
     }
 
-    // w czacie prywatnym pisac moga tylko aktualni znajomi
     function canWriteInChat(chatId) {
       let chat = get(/databases/$(database)/documents/chats/$(chatId)).data;
       return chat.kind != 'direct'

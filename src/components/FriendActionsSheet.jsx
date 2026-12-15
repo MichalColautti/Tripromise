@@ -4,10 +4,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import BottomSheet from "./BottomSheet";
 import { colors, fonts } from "../constants/theme";
 
-// Opcje analogiczne do menu w czacie prywatnym.
 export function getFriendActions({ isFriend, isMuted, isBlocked, hasChat }) {
   return [
-    // po blokadzie zostaje tylko Report
     ...(isBlocked
       ? []
       : [

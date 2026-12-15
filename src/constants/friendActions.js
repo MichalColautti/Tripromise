@@ -1,4 +1,3 @@
-// Teksty potwierdzen wspolne dla menu czatu i listy znajomych.
 export const BLOCK_USER_MESSAGE =
   "This can't be undone. Neither of you will be able to send messages here or add each other as friends again. The chat history stays visible to both of you.";
 

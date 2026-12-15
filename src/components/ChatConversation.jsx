@@ -264,7 +264,6 @@ export default function ChatConversation({
   const isMuted = Boolean(liveChat?.mutedBy.includes(userId));
   const isBlocked = isChatBlocked(liveChat);
   const isBlockedByMe = Boolean(liveChat?.blockedBy.includes(userId));
-  // isFriend === undefined: lista znajomych jeszcze sie laduje
   const isFormerFriend =
     chat.kind !== "trip" && isFriend === false && !isBlocked;
   const isReadOnly = isBlocked || isFormerFriend;
