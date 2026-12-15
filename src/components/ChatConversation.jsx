@@ -73,7 +73,7 @@ function ChatMenu({
           : []),
       ]
     : [
-        // po blokadzie nie prowadzimy do profilu tej osoby
+        // po blokadzie zostaje tylko Report
         ...(isBlocked
           ? []
           : [
@@ -83,11 +83,17 @@ function ChatMenu({
                 action: "profile",
               },
             ]),
-        {
-          label: isMuted ? "Unmute notifications" : "Mute notifications",
-          icon: isMuted ? "notifications-outline" : "notifications-off-outline",
-          action: "mute",
-        },
+        ...(isBlocked
+          ? []
+          : [
+              {
+                label: isMuted ? "Unmute notifications" : "Mute notifications",
+                icon: isMuted
+                  ? "notifications-outline"
+                  : "notifications-off-outline",
+                action: "mute",
+              },
+            ]),
         ...(isBlocked
           ? []
           : [
