@@ -108,7 +108,9 @@ function TripChatCard({ chat, onPress }) {
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.chatCard, pressed && styles.pressedCard]}
+      style={({ pressed }) =>
+        pressed ? [styles.chatCard, styles.pressedCard] : styles.chatCard
+      }
     >
       <View style={styles.groupIcon}>
         <Ionicons name="people-outline" size={23} color={colors.link} />
@@ -164,7 +166,7 @@ function FriendAvatar({ initials, large = false, request = false, onPress }) {
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel="View profile"
-        style={({ pressed }) => pressed && { opacity: 0.7 }}
+        style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
       >
         {avatar}
       </Pressable>
@@ -194,7 +196,7 @@ function RecentConversationCard({ conversation, onPress, onMore }) {
       onPress={onPress}
       style={({ pressed }) => [
         styles.conversationCard,
-        pressed && styles.pressedCard,
+        ...(pressed ? [styles.pressedCard] : []),
       ]}
     >
       <FriendAvatar initials={conversation.initials} />
@@ -224,7 +226,7 @@ function OtherFriendCard({ friend, onPress, onProfilePress, onMore }) {
       onPress={onPress}
       style={({ pressed }) => [
         styles.otherFriendCard,
-        pressed && styles.pressedCard,
+        ...(pressed ? [styles.pressedCard] : []),
       ]}
     >
       <FriendAvatar initials={friend.initials} onPress={onProfilePress} />
