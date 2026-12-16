@@ -1,4 +1,5 @@
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { ActivityIndicator, View, StyleSheet } from "react-native";
 
 import { colors } from "../constants/theme";
 import useAuth from "../hooks/useAuth";
@@ -16,6 +17,7 @@ import PastTripsScreen from "../screens/PastTripsScreen";
 import PastTripDetailsScreen from "../screens/PastTripDetailsScreen";
 import AddReviewScreen from "../screens/AddReviewScreen";
 import NotificationsScreen from "../screens/NotificationsScreen";
+
 const Stack = createNativeStackNavigator();
 
 const screenOptions = {
@@ -24,8 +26,14 @@ const screenOptions = {
 };
 
 export default function RootNavigator() {
-  const { user } = useAuth();
-
+  const { user, authLoading } = useAuth();
+  if (authLoading) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
   return (
     <Stack.Navigator screenOptions={screenOptions}>
       {user ? (
@@ -61,3 +69,11 @@ export default function RootNavigator() {
     </Stack.Navigator>
   );
 }
+const styles = StyleSheet.create({
+  loading: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: colors.background,
+  },
+});
