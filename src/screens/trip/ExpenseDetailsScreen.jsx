@@ -1,15 +1,17 @@
+import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 import Avatar from "../../components/Avatar";
+import ConfirmDialog from "../../components/ConfirmDialog";
 import ScreenHeader from "../../components/ScreenHeader";
 import SectionLabel from "../../components/SectionLabel";
 import { colors, fonts, spacing } from "../../constants/theme";
 import useAuth from "../../hooks/useAuth";
 import useTripExpenses from "../../hooks/useTripExpenses";
 import { useTrip } from "../../hooks/useTrips";
-import { saveExpense } from "../../data/expensesStore";
+import { deleteExpense, saveExpense } from "../../data/expensesStore";
 
 const CURRENCY_SYMBOLS = {
   EUR: "€",
@@ -87,6 +89,25 @@ export default function ExpenseDetailsScreen({ navigation, route }) {
   const trip = useTrip(tripId);
   const expenses = useTripExpenses(trip);
   const expense = expenses.find((item) => item.id === expenseId);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const canManageExpense =
+    expense?.createdBy === user?.id || trip?.ownerId === user?.id;
+
+  const confirmDeletion = () => {
+    setDeleteError("");
+    try {
+      const deleted = deleteExpense(tripId, expenseId);
+      if (!deleted) {
+        throw new Error("Expense no longer exists.");
+      }
+      setConfirmDeleteOpen(false);
+      navigation.goBack();
+    } catch {
+      setConfirmDeleteOpen(false);
+      setDeleteError("Could not delete this expense. Please try again.");
+    }
+  };
 
   if (!trip || !expense) {
     return (
@@ -97,7 +118,7 @@ export default function ExpenseDetailsScreen({ navigation, route }) {
     );
   }
 
-  const canChangeStatus = expense.createdBy === user.id || trip.ownerId === user.id;
+  const canChangeStatus = canManageExpense;
   const participants = expense.participantIds
     .map((memberId) => trip.members.find((member) => member.id === memberId))
     .filter(Boolean);
@@ -185,16 +206,35 @@ export default function ExpenseDetailsScreen({ navigation, route }) {
           </Text>
         ) : null}
       </ScrollView>
-      <View style={styles.footer}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => navigation.navigate("ExpenseForm", { tripId, expenseId })}
-          style={({ pressed }) => [styles.editButton, pressed && styles.editButtonPressed]}
-        >
-          <Ionicons name="create-outline" size={19} color={colors.link} />
-          <Text style={styles.editLabel}>Edit expense</Text>
-        </Pressable>
-      </View>
+      {canManageExpense ? (
+        <View style={styles.footer}>
+          {deleteError ? <Text style={styles.deleteError}>{deleteError}</Text> : null}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => navigation.navigate("ExpenseForm", { tripId, expenseId })}
+            style={({ pressed }) => [styles.editButton, pressed && styles.editButtonPressed]}
+          >
+            <Ionicons name="create-outline" size={19} color={colors.link} />
+            <Text style={styles.editLabel}>Edit expense</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setConfirmDeleteOpen(true)}
+            style={({ pressed }) => [styles.deleteButton, pressed && styles.editButtonPressed]}
+          >
+            <Ionicons name="trash-outline" size={19} color={colors.error} />
+            <Text style={styles.deleteLabel}>Delete expense</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <ConfirmDialog
+        visible={confirmDeleteOpen}
+        title="Delete expense?"
+        message={`Delete “${expense.name}”? This will also remove its settlement statuses.`}
+        confirmLabel="Delete expense"
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={confirmDeletion}
+      />
     </SafeAreaView>
   );
 }
@@ -359,6 +399,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: spacing.sm,
     paddingBottom: spacing.sm,
+    gap: spacing.sm,
     backgroundColor: colors.background,
   },
   editButton: {
@@ -377,5 +418,26 @@ const styles = StyleSheet.create({
     color: colors.link,
     fontFamily: fonts.semiBold,
     fontSize: 14,
+  },
+  deleteButton: {
+    minHeight: 46,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: "#E7B8B1",
+    borderRadius: 13,
+    backgroundColor: colors.surface,
+  },
+  deleteLabel: {
+    color: colors.error,
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+  },
+  deleteError: {
+    color: colors.error,
+    fontFamily: fonts.medium,
+    fontSize: 12,
   },
 });

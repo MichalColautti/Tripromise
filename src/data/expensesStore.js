@@ -21,6 +21,21 @@ export function getExpensesSnapshot(tripId) {
   return expensesByTrip.get(tripId) ?? EMPTY_EXPENSES;
 }
 
+export function areAllExpensesSettled(tripId) {
+  const expenses = expensesByTrip.get(tripId);
+  if (!expenses) {
+    return false;
+  }
+
+  return expenses.every((expense) => {
+    const participantIds = expense.participantIds ?? [];
+    return (
+      participantIds.length > 0 &&
+      participantIds.every((id) => expense.settlements?.[id] === "settled")
+    );
+  });
+}
+
 export function subscribeToExpenses(tripId, listener) {
   if (!tripId) {
     return () => {};
@@ -59,4 +74,16 @@ export function saveExpense(tripId, expense) {
   expensesByTrip.set(tripId, nextExpenses);
   notifyTrip(tripId);
   return savedExpense;
+}
+
+export function deleteExpense(tripId, expenseId) {
+  const currentExpenses = getExpensesSnapshot(tripId);
+  const nextExpenses = currentExpenses.filter((expense) => expense.id !== expenseId);
+  if (nextExpenses.length === currentExpenses.length) {
+    return false;
+  }
+
+  expensesByTrip.set(tripId, nextExpenses);
+  notifyTrip(tripId);
+  return true;
 }

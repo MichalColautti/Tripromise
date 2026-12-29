@@ -147,15 +147,27 @@ export default function ExpensesScreen({ navigation, route }) {
                 Expenses · {expenses.length}
               </SectionLabel>
             </View>
-            <View style={styles.expenseList}>
-              {expenses.map((expense) => (
-                <ExpenseRow
-                  key={expense.id}
-                  expense={expense}
-                  onPress={() => navigation.navigate("ExpenseDetails", { tripId, expenseId: expense.id })}
-                />
-              ))}
-            </View>
+            {expenses.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <View style={styles.emptyIcon}>
+                  <Ionicons name="wallet-outline" size={22} color={colors.link} />
+                </View>
+                <Text style={styles.emptyTitle}>No expenses yet</Text>
+                <Text style={styles.emptyDescription}>
+                  Add the first expense to start tracking trip costs.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.expenseList}>
+                {expenses.map((expense) => (
+                  <ExpenseRow
+                    key={expense.id}
+                    expense={expense}
+                    onPress={() => navigation.navigate("ExpenseDetails", { tripId, expenseId: expense.id })}
+                  />
+                ))}
+              </View>
+            )}
           </ScrollView>
 
           <View style={styles.footer}>
@@ -236,6 +248,35 @@ const styles = StyleSheet.create({
   },
   expenseList: {
     gap: 10,
+  },
+  emptyCard: {
+    alignItems: "center",
+    paddingHorizontal: 24,
+    paddingVertical: 28,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+  },
+  emptyIcon: {
+    width: 48,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 16,
+    backgroundColor: "#D9EEE8",
+  },
+  emptyTitle: {
+    marginTop: 12,
+    color: colors.text,
+    fontFamily: fonts.semiBold,
+    fontSize: 15,
+  },
+  emptyDescription: {
+    marginTop: 5,
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: "center",
   },
   expenseCard: {
     minHeight: 76,

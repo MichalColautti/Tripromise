@@ -130,6 +130,9 @@ export default function ExpenseFormScreen({ navigation, route }) {
   const members = (trip?.members ?? []).filter(
     (member) => member.role !== "invited",
   );
+  const isActiveMember = members.some((member) => member.id === user?.id);
+  const canManageExpense =
+    expense?.createdBy === user?.id || trip?.ownerId === user?.id;
   const initialParticipants = expense
     ? expense.participantIds.filter((id) =>
         members.some((member) => member.id === id),
@@ -249,6 +252,15 @@ export default function ExpenseFormScreen({ navigation, route }) {
   };
 
   const handleSave = () => {
+    if (!isActiveMember || (isEditing && !canManageExpense)) {
+      setSaveNotice(
+        isEditing
+          ? "Only the expense creator or trip organizer can edit this expense."
+          : "Join the trip before adding an expense.",
+      );
+      return;
+    }
+
     const { nextErrors, amountCents } = validate();
     if (Object.keys(nextErrors).length > 0) {
       setSaveNotice(
@@ -264,23 +276,35 @@ export default function ExpenseFormScreen({ navigation, route }) {
     const allocationCents = Object.fromEntries(
       participantIds.map((id) => [id, parseMoneyCents(customAmounts[id] ?? "")]),
     );
-    setSaving(true);
-    saveExpense(tripId, {
-      ...(expense ?? {}),
-      id: expense?.id,
-      name: name.trim(),
-      amount: amountCents / 100,
-      currency,
-      paidBy: paidBy.name,
-      paidById,
-      participantIds,
-      participantCount: participantIds.length,
-      createdBy: expense?.createdBy ?? user.id,
-      splitMethod,
-      customAmounts: splitMethod === "custom" ? allocationCents : {},
-      icon: expense?.icon ?? "receipt-outline",
-    });
-    navigation.goBack();
+    const settlements = Object.fromEntries(
+      participantIds.map((participantId) => [
+        participantId,
+        expense?.settlements?.[participantId] ?? "unsettled",
+      ]),
+    );
+    try {
+      setSaving(true);
+      saveExpense(tripId, {
+        ...(expense ?? {}),
+        id: expense?.id,
+        name: name.trim(),
+        amount: amountCents / 100,
+        currency,
+        paidBy: paidBy.name,
+        paidById,
+        participantIds,
+        participantCount: participantIds.length,
+        createdBy: expense?.createdBy ?? user.id,
+        splitMethod,
+        customAmounts: splitMethod === "custom" ? allocationCents : {},
+        settlements,
+        icon: expense?.icon ?? "receipt-outline",
+      });
+      navigation.goBack();
+    } catch {
+      setSaving(false);
+      setSaveNotice("Could not save this expense. Please try again.");
+    }
   };
 
   if (!trip) {
@@ -297,6 +321,26 @@ export default function ExpenseFormScreen({ navigation, route }) {
       <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
         <ScreenHeader title="Edit expense" onBack={() => navigation.goBack()} />
         <Text style={styles.message}>This expense is no longer available.</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (!isActiveMember) {
+    return (
+      <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
+        <ScreenHeader title={isEditing ? "Edit expense" : "Add expense"} onBack={() => navigation.goBack()} />
+        <Text style={styles.message}>Join the trip before managing expenses.</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (isEditing && !canManageExpense) {
+    return (
+      <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
+        <ScreenHeader title="Edit expense" onBack={() => navigation.goBack()} />
+        <Text style={styles.message}>
+          Only the expense creator or trip organizer can edit this expense.
+        </Text>
       </SafeAreaView>
     );
   }

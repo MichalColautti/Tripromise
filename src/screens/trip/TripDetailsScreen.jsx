@@ -12,6 +12,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 import Avatar from "../../components/Avatar";
+import ConfirmDialog from "../../components/ConfirmDialog";
 import MemberActionMenu from "../../components/MemberActionMenu";
 import PollCard from "../../components/PollCard";
 import ScreenHeader from "../../components/ScreenHeader";
@@ -24,6 +25,8 @@ import TripInfoRow from "../../components/TripInfoRow";
 import { colors, fonts, spacing } from "../../constants/theme";
 import useAuth from "../../hooks/useAuth";
 import { useTrip } from "../../hooks/useTrips";
+import useTripExpenses from "../../hooks/useTripExpenses";
+import { areAllExpensesSettled } from "../../data/expensesStore";
 import { getTripChatId } from "../../services/chatService";
 import {
   acceptInvitation,
@@ -64,6 +67,8 @@ export default function TripDetailsScreen({ navigation, route }) {
   const { tripId } = route.params;
   const { user } = useAuth();
   const trip = useTrip(tripId);
+  useTripExpenses(trip);
+  const expensesSettled = areAllExpensesSettled(tripId);
   const [suggestPollId, setSuggestPollId] = useState(null);
   const [newPollOpen, setNewPollOpen] = useState(false);
   const [busyPollId, setBusyPollId] = useState(null);
@@ -74,6 +79,8 @@ export default function TripDetailsScreen({ navigation, route }) {
   const [leaveError, setLeaveError] = useState(null);
   const [selectedMember, setSelectedMember] = useState(null);
   const [memberError, setMemberError] = useState(null);
+  const [tripCloseError, setTripCloseError] = useState(null);
+  const [endTripConfirmOpen, setEndTripConfirmOpen] = useState(false);
 
   if (!trip) {
     if (leaving) {
@@ -163,6 +170,22 @@ export default function TripDetailsScreen({ navigation, route }) {
       "Leave trip",
       leave,
     );
+  };
+
+  const handleConfirmEndTrip = async () => {
+    setEndTripConfirmOpen(false);
+    if (!areAllExpensesSettled(tripId)) {
+      setTripCloseError("Settle all trip expenses before ending this trip.");
+      return;
+    }
+
+    setTripCloseError(null);
+    try {
+      await closeTrip(tripId);
+      navigation.navigate("Main", { screen: "Trips" });
+    } catch {
+      setTripCloseError("Could not end the trip. Please try again.");
+    }
   };
 
   const openProfile = (memberId) =>
@@ -396,23 +419,30 @@ export default function TripDetailsScreen({ navigation, route }) {
             <Text style={styles.managementLabel}>TRIP MANAGEMENT</Text>
 
             <Pressable
-              style={styles.endTripButton}
-              onPress={async () => {
-                try {
-                  await closeTrip(tripId);
-                  navigation.navigate("Main", {
-                    screen: "Trips",
-                  });
-                } catch (error) {
-                  setError("Could not end the trip. Please try again.");
-                }
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !expensesSettled }}
+              disabled={!expensesSettled}
+              style={[styles.endTripButton, !expensesSettled && styles.disabledAction]}
+              onPress={() => {
+                setTripCloseError(null);
+                setEndTripConfirmOpen(true);
               }}
             >
               <Text style={styles.endTripText}>End trip</Text>
             </Pressable>
 
-            <Text style={styles.managementDescription}>
-              End this trip for all participants.
+            {tripCloseError ? (
+              <Text style={styles.closeTripError}>{tripCloseError}</Text>
+            ) : null}
+            <Text
+              style={[
+                styles.managementDescription,
+                !expensesSettled && styles.expenseBlockMessage,
+              ]}
+            >
+              {expensesSettled
+                ? "End this trip for all participants."
+                : "Settle all trip expenses before ending this trip."}
             </Text>
           </View>
         )}
@@ -432,7 +462,7 @@ export default function TripDetailsScreen({ navigation, route }) {
               </Text>
             </Pressable>
             <Text style={styles.managementDescription}>
-              You'll lose access to this trip and its group chat.
+              You&apos;ll lose access to this trip and its group chat.
             </Text>
           </View>
         ) : null}
@@ -445,6 +475,14 @@ export default function TripDetailsScreen({ navigation, route }) {
           onSubmit={(value) => addPollOption(trip.id, suggestPoll.id, value, user.id)}
         />
       ) : null}
+      <ConfirmDialog
+        visible={endTripConfirmOpen}
+        title="End this trip?"
+        message="Are you sure you want to end this trip for all participants?"
+        confirmLabel="End trip"
+        onCancel={() => setEndTripConfirmOpen(false)}
+        onConfirm={handleConfirmEndTrip}
+      />
       <MemberActionMenu
         member={selectedMember}
         userId={user.id}
@@ -658,6 +696,15 @@ const styles = StyleSheet.create({
   managementDescription: {
     color: colors.textMuted,
     fontFamily: fonts.regular,
+    fontSize: 12,
+  },
+  expenseBlockMessage: {
+    color: colors.error,
+  },
+  closeTripError: {
+    marginTop: 8,
+    color: colors.error,
+    fontFamily: fonts.medium,
     fontSize: 12,
   },
 });
