@@ -120,7 +120,11 @@ export default function ExpenseDetailsScreen({ navigation, route }) {
 
   const canChangeStatus = canManageExpense;
   const participants = expense.participantIds
-    .map((memberId) => trip.members.find((member) => member.id === memberId))
+    .map((memberId) =>
+      trip.members.find(
+        (member) => member.id === memberId && member.role !== "invited",
+      ),
+    )
     .filter(Boolean);
   const paidByName =
     trip.members.find((member) => member.id === expense.paidById)?.name ??
@@ -176,9 +180,10 @@ export default function ExpenseDetailsScreen({ navigation, route }) {
           <Text style={styles.participantTotal}>{participants.length} people</Text>
         </View>
         <View style={styles.settlementCard}>
-          {participants.map((member, index) => {
+          {participants.map((member) => {
             const status = expense.settlements?.[member.id] ?? "unsettled";
-            const amountCents = getParticipantAmountCents(expense, index);
+            const originalIndex = expense.participantIds.indexOf(member.id);
+            const amountCents = getParticipantAmountCents(expense, originalIndex);
             return (
               <View key={member.id} style={styles.settlementRow}>
                 <Avatar name={member.name} size={40} />

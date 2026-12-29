@@ -29,12 +29,15 @@ function formatAmount(amount, currency) {
     : `${amount.toFixed(2)} ${currency}`;
 }
 
-function ExpenseRow({ expense, onPress }) {
+function ExpenseRow({ expense, activeMemberIds, onPress }) {
   const participantIds = expense.participantIds ?? [];
-  const participantCount = participantIds.length || expense.participantCount || 0;
+  const activeParticipantIds = participantIds.filter((id) =>
+    activeMemberIds.includes(id),
+  );
+  const participantCount = activeParticipantIds.length;
   const isClosed =
     participantIds.length > 0 &&
-    participantIds.every((id) => expense.settlements?.[id] === "settled");
+    activeParticipantIds.every((id) => expense.settlements?.[id] === "settled");
 
   return (
     <Pressable
@@ -81,6 +84,9 @@ export default function ExpensesScreen({ navigation, route }) {
   const { user } = useAuth();
   const trip = useTrip(tripId);
   const expenses = useTripExpenses(trip);
+  const activeMemberIds = (trip?.members ?? [])
+    .filter((member) => member.role !== "invited")
+    .map((member) => member.id);
   const totalsByCurrency = expenses.reduce((totals, expense) => {
     totals[expense.currency] = (totals[expense.currency] ?? 0) + expense.amount;
     return totals;
@@ -163,6 +169,7 @@ export default function ExpensesScreen({ navigation, route }) {
                   <ExpenseRow
                     key={expense.id}
                     expense={expense}
+                    activeMemberIds={activeMemberIds}
                     onPress={() => navigation.navigate("ExpenseDetails", { tripId, expenseId: expense.id })}
                   />
                 ))}

@@ -21,19 +21,34 @@ export function getExpensesSnapshot(tripId) {
   return expensesByTrip.get(tripId) ?? EMPTY_EXPENSES;
 }
 
-export function areAllExpensesSettled(tripId) {
+export function areAllExpensesSettled(tripId, activeMemberIds) {
   const expenses = expensesByTrip.get(tripId);
-  if (!expenses) {
+  if (!expenses || !Array.isArray(activeMemberIds)) {
     return false;
   }
 
+  const activeMembers = new Set(activeMemberIds);
   return expenses.every((expense) => {
-    const participantIds = expense.participantIds ?? [];
-    return (
-      participantIds.length > 0 &&
-      participantIds.every((id) => expense.settlements?.[id] === "settled")
+    const activeParticipants = (expense.participantIds ?? []).filter((id) =>
+      activeMembers.has(id),
+    );
+    return activeParticipants.every(
+      (id) => expense.settlements?.[id] === "settled",
     );
   });
+}
+
+export function countUnsettledExpensesForParticipant(tripId, participantId) {
+  const expenses = expensesByTrip.get(tripId);
+  if (!expenses) {
+    return null;
+  }
+
+  return expenses.filter(
+    (expense) =>
+      expense.participantIds?.includes(participantId) &&
+      expense.settlements?.[participantId] !== "settled",
+  ).length;
 }
 
 export function subscribeToExpenses(tripId, listener) {

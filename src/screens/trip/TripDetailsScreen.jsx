@@ -26,7 +26,10 @@ import { colors, fonts, spacing } from "../../constants/theme";
 import useAuth from "../../hooks/useAuth";
 import { useTrip } from "../../hooks/useTrips";
 import useTripExpenses from "../../hooks/useTripExpenses";
-import { areAllExpensesSettled } from "../../data/expensesStore";
+import {
+  areAllExpensesSettled,
+  countUnsettledExpensesForParticipant,
+} from "../../data/expensesStore";
 import { getTripChatId } from "../../services/chatService";
 import {
   acceptInvitation,
@@ -68,7 +71,11 @@ export default function TripDetailsScreen({ navigation, route }) {
   const { user } = useAuth();
   const trip = useTrip(tripId);
   useTripExpenses(trip);
-  const expensesSettled = areAllExpensesSettled(tripId);
+  const activeMemberIds = (trip?.members ?? [])
+    .filter((member) => member.role !== "invited")
+    .map((member) => member.id);
+  const expensesSettled = areAllExpensesSettled(tripId, activeMemberIds);
+  const unsettledExpenseCount = countUnsettledExpensesForParticipant(tripId, user.id);
   const [suggestPollId, setSuggestPollId] = useState(null);
   const [newPollOpen, setNewPollOpen] = useState(false);
   const [busyPollId, setBusyPollId] = useState(null);
@@ -151,12 +158,30 @@ export default function TripDetailsScreen({ navigation, route }) {
   };
 
   const canLeave = canLeaveTrip(trip, user.id);
+  const leaveBlocked = unsettledExpenseCount === null || unsettledExpenseCount > 0;
 
   const handleLeave = () => {
+    if (unsettledExpenseCount === null || unsettledExpenseCount > 0) {
+      setLeaveError(
+        unsettledExpenseCount === null
+          ? "Checking your expense settlement status. Please try again."
+          : "Settle all expenses assigned to you before leaving this trip.",
+      );
+      return;
+    }
     const leave = async () => {
       setLeaving(true);
       setLeaveError(null);
       try {
+        const remainingUnsettled = countUnsettledExpensesForParticipant(
+          trip.id,
+          user.id,
+        );
+        if (remainingUnsettled === null || remainingUnsettled > 0) {
+          setLeaving(false);
+          setLeaveError("Settle all expenses assigned to you before leaving this trip.");
+          return;
+        }
         await leaveTrip(trip.id, user.id);
         navigation.popTo("Main", { screen: "Trips" });
       } catch {
@@ -174,7 +199,7 @@ export default function TripDetailsScreen({ navigation, route }) {
 
   const handleConfirmEndTrip = async () => {
     setEndTripConfirmOpen(false);
-    if (!areAllExpensesSettled(tripId)) {
+    if (!areAllExpensesSettled(tripId, activeMemberIds)) {
       setTripCloseError("Settle all trip expenses before ending this trip.");
       return;
     }
@@ -453,16 +478,29 @@ export default function TripDetailsScreen({ navigation, route }) {
             ) : null}
             <Pressable
               accessibilityRole="button"
-              disabled={leaving}
+              accessibilityState={{ disabled: leaving || leaveBlocked }}
+              disabled={leaving || leaveBlocked}
               onPress={handleLeave}
-              style={[styles.endTripButton, leaving && styles.disabledAction]}
+              style={[
+                styles.endTripButton,
+                (leaving || leaveBlocked) && styles.disabledAction,
+              ]}
             >
               <Text style={styles.endTripText}>
                 {leaving ? "Leaving…" : "Leave trip"}
               </Text>
             </Pressable>
-            <Text style={styles.managementDescription}>
-              You&apos;ll lose access to this trip and its group chat.
+            <Text
+              style={[
+                styles.managementDescription,
+                leaveBlocked && styles.expenseBlockMessage,
+              ]}
+            >
+              {unsettledExpenseCount === null
+                ? "Checking your expense settlement status…"
+                : unsettledExpenseCount > 0
+                  ? "Settle all expenses assigned to you before leaving this trip."
+                  : "You'll lose access to this trip and its group chat."}
             </Text>
           </View>
         ) : null}
