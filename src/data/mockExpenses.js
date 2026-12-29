@@ -36,8 +36,14 @@ export function getMockExpenses(trip) {
     return {
       ...expense,
       id: `${trip?.id ?? "trip"}-${expense.id}`,
+      tripId: trip?.id,
       paidBy: payer?.name ?? "Traveler",
+      paidById: payer?.id ?? null,
+      participantIds: participants.map((member) => member.id),
       participantCount: participants.length,
+      createdBy: trip?.ownerId ?? payer?.id ?? null,
+      splitMethod: "equally",
+      customAmounts: {},
     };
   });
 }

@@ -1,5 +1,4 @@
-import { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -10,7 +9,7 @@ import TripSectionNav from "../../components/TripSectionNav";
 import { colors, fonts, spacing } from "../../constants/theme";
 import useAuth from "../../hooks/useAuth";
 import { useTrip } from "../../hooks/useTrips";
-import { getMockExpenses } from "../../data/mockExpenses";
+import useTripExpenses from "../../hooks/useTripExpenses";
 import { getTripChatId } from "../../services/chatService";
 
 const CURRENCY_SYMBOLS = {
@@ -22,14 +21,25 @@ const CURRENCY_SYMBOLS = {
 
 function formatAmount(amount, currency) {
   const symbol = CURRENCY_SYMBOLS[currency];
+  if (currency === "PLN") {
+    return `${amount.toFixed(2)} ${symbol}`;
+  }
   return symbol
     ? `${symbol}${amount.toFixed(2)}`
     : `${amount.toFixed(2)} ${currency}`;
 }
 
-function ExpenseRow({ expense }) {
+function ExpenseRow({ expense, onPress }) {
+  const participantCount =
+    expense.participantIds?.length ?? expense.participantCount ?? 0;
+
   return (
-    <View style={styles.expenseCard}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Edit ${expense.name}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.expenseCard, pressed && styles.expensePressed]}
+    >
       <View style={styles.expenseIcon}>
         <Ionicons name={expense.icon} size={21} color={colors.link} />
       </View>
@@ -46,10 +56,11 @@ function ExpenseRow({ expense }) {
           {formatAmount(expense.amount, expense.currency)}
         </Text>
         <Text style={styles.participantCount}>
-          {expense.participantCount} {expense.participantCount === 1 ? "participant" : "participants"}
+          {participantCount} {participantCount === 1 ? "participant" : "participants"}
         </Text>
       </View>
-    </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+    </Pressable>
   );
 }
 
@@ -57,9 +68,14 @@ export default function ExpensesScreen({ navigation, route }) {
   const { tripId } = route.params;
   const { user } = useAuth();
   const trip = useTrip(tripId);
-  const [showAddHint, setShowAddHint] = useState(false);
-  const expenses = useMemo(() => getMockExpenses(trip), [trip]);
-  const total = expenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const expenses = useTripExpenses(trip);
+  const totalsByCurrency = expenses.reduce((totals, expense) => {
+    totals[expense.currency] = (totals[expense.currency] ?? 0) + expense.amount;
+    return totals;
+  }, {});
+  const totalLabel = Object.entries(totalsByCurrency)
+    .map(([currency, total]) => formatAmount(total, currency))
+    .join(" · ");
 
   const openTripChat = () =>
     navigation.navigate("Main", {
@@ -110,7 +126,7 @@ export default function ExpensesScreen({ navigation, route }) {
               </View>
               <View style={styles.totalCopy}>
                 <Text style={styles.totalLabel}>Total expenses</Text>
-                <Text style={styles.totalAmount}>{formatAmount(total, "EUR")}</Text>
+                <Text style={styles.totalAmount}>{totalLabel || formatAmount(0, "EUR")}</Text>
               </View>
             </View>
 
@@ -121,20 +137,19 @@ export default function ExpensesScreen({ navigation, route }) {
             </View>
             <View style={styles.expenseList}>
               {expenses.map((expense) => (
-                <ExpenseRow key={expense.id} expense={expense} />
+                <ExpenseRow
+                  key={expense.id}
+                  expense={expense}
+                  onPress={() => navigation.navigate("ExpenseForm", { tripId, expenseId: expense.id })}
+                />
               ))}
             </View>
           </ScrollView>
 
           <View style={styles.footer}>
-            {showAddHint ? (
-              <Text style={styles.addHint}>
-                Adding expenses will be available in the next step.
-              </Text>
-            ) : null}
             <PrimaryButton
               title="＋  Add expense"
-              onPress={() => setShowAddHint(true)}
+              onPress={() => navigation.navigate("ExpenseForm", { tripId })}
             />
           </View>
         </>
@@ -224,6 +239,9 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 1,
   },
+  expensePressed: {
+    opacity: 0.72,
+  },
   expenseIcon: {
     width: 40,
     height: 40,
@@ -266,13 +284,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.sm,
     backgroundColor: colors.background,
-  },
-  addHint: {
-    marginBottom: spacing.sm,
-    color: colors.textMuted,
-    fontFamily: fonts.regular,
-    fontSize: 12,
-    textAlign: "center",
   },
   invitedMessage: {
     marginHorizontal: 24,
