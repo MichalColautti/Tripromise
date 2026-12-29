@@ -12,12 +12,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 import Avatar from "../../components/Avatar";
-import IconButton from "../../components/IconButton";
 import MemberActionMenu from "../../components/MemberActionMenu";
 import PollCard from "../../components/PollCard";
 import ScreenHeader from "../../components/ScreenHeader";
 import SectionLabel from "../../components/SectionLabel";
 import TextLink from "../../components/TextLink";
+import TripSectionNav from "../../components/TripSectionNav";
 import { describeDates, describeDestination } from "../../components/TripCard";
 import TripCover from "../../components/TripCover";
 import TripInfoRow from "../../components/TripInfoRow";
@@ -233,23 +233,6 @@ export default function TripDetailsScreen({ navigation, route }) {
       <ScreenHeader
         title={trip.name}
         onBack={() => navigation.goBack()}
-        right={
-          !isInvited ? (
-            <IconButton
-              icon="chatbubbles-outline"
-              accessibilityLabel="Open trip chat"
-              onPress={() =>
-                navigation.navigate("Main", {
-                  screen: "Chats",
-                  params: {
-                    openChatId: getTripChatId(trip.id),
-                    returnToTripId: trip.id,
-                  },
-                })
-              }
-            />
-          ) : null
-        }
       />
 
       <ScrollView contentContainerStyle={styles.content}>
@@ -260,6 +243,28 @@ export default function TripDetailsScreen({ navigation, route }) {
             <Text style={styles.description}>{trip.description}</Text>
           ) : null}
         </View>
+
+        <TripSectionNav
+          activeSection="trip"
+          onSelectTrip={() => {}}
+          onSelectExpenses={
+            isInvited
+              ? undefined
+              : () => navigation.navigate("Expenses", { tripId: trip.id })
+          }
+          onOpenChat={
+            isInvited
+              ? undefined
+              : () =>
+                  navigation.navigate("Main", {
+                    screen: "Chats",
+                    params: {
+                      openChatId: getTripChatId(trip.id),
+                      returnToTripId: trip.id,
+                    },
+                  })
+          }
+        />
 
         {isInvited ? (
           <View style={styles.inviteBanner}>
