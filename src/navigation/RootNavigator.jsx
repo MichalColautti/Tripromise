@@ -12,6 +12,7 @@ import InviteFriendsScreen from "../screens/trip/InviteFriendsScreen";
 import TripDetailsScreen from "../screens/trip/TripDetailsScreen";
 import ExpensesScreen from "../screens/trip/ExpensesScreen";
 import ExpenseFormScreen from "../screens/trip/ExpenseFormScreen";
+import ExpenseDetailsScreen from "../screens/trip/ExpenseDetailsScreen";
 import EditTripScreen from "../screens/trip/EditTripScreen";
 import MainTabNavigator from "./MainTabNavigator";
 import EditProfileScreen from "../screens/EditProfileScreen";
@@ -45,6 +46,7 @@ export default function RootNavigator() {
           <Stack.Screen name="TripDetails" component={TripDetailsScreen} />
           <Stack.Screen name="Expenses" component={ExpensesScreen} />
           <Stack.Screen name="ExpenseForm" component={ExpenseFormScreen} />
+          <Stack.Screen name="ExpenseDetails" component={ExpenseDetailsScreen} />
           <Stack.Screen name="EditTrip" component={EditTripScreen} />
           <Stack.Screen
             name="PastTripDetails"

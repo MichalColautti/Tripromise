@@ -30,13 +30,16 @@ function formatAmount(amount, currency) {
 }
 
 function ExpenseRow({ expense, onPress }) {
-  const participantCount =
-    expense.participantIds?.length ?? expense.participantCount ?? 0;
+  const participantIds = expense.participantIds ?? [];
+  const participantCount = participantIds.length || expense.participantCount || 0;
+  const isClosed =
+    participantIds.length > 0 &&
+    participantIds.every((id) => expense.settlements?.[id] === "settled");
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Edit ${expense.name}`}
+      accessibilityLabel={`View ${expense.name} expense details`}
       onPress={onPress}
       style={({ pressed }) => [styles.expenseCard, pressed && styles.expensePressed]}
     >
@@ -58,6 +61,15 @@ function ExpenseRow({ expense, onPress }) {
         <Text style={styles.participantCount}>
           {participantCount} {participantCount === 1 ? "participant" : "participants"}
         </Text>
+        {isClosed ? (
+          <View
+            accessibilityLabel="Expense closed: all participants settled"
+            style={styles.closedBadge}
+          >
+            <Ionicons name="checkmark-circle" size={14} color={colors.link} />
+            <Text style={styles.closedLabel}>Closed</Text>
+          </View>
+        ) : null}
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
     </Pressable>
@@ -140,7 +152,7 @@ export default function ExpensesScreen({ navigation, route }) {
                 <ExpenseRow
                   key={expense.id}
                   expense={expense}
-                  onPress={() => navigation.navigate("ExpenseForm", { tripId, expenseId: expense.id })}
+                  onPress={() => navigation.navigate("ExpenseDetails", { tripId, expenseId: expense.id })}
                 />
               ))}
             </View>
@@ -278,6 +290,21 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontFamily: fonts.regular,
     fontSize: 12,
+  },
+  closedBadge: {
+    marginTop: 5,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderRadius: 9,
+    backgroundColor: "#DDF2EA",
+  },
+  closedLabel: {
+    color: colors.link,
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
   },
   footer: {
     paddingHorizontal: 24,

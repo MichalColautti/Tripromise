@@ -22,6 +22,12 @@ const sampleExpenses = [
   },
 ];
 
+const settlementPatterns = [
+  ["settled", "unsettled", "settled"],
+  ["unsettled", "settled", "unsettled"],
+  ["settled", "unsettled"],
+];
+
 export function getMockExpenses(trip) {
   const activeMembers = (trip?.members ?? []).filter(
     (member) => member.role !== "invited",
@@ -41,9 +47,15 @@ export function getMockExpenses(trip) {
       paidById: payer?.id ?? null,
       participantIds: participants.map((member) => member.id),
       participantCount: participants.length,
-      createdBy: trip?.ownerId ?? payer?.id ?? null,
+      createdBy: payer?.id ?? trip?.ownerId ?? null,
       splitMethod: "equally",
       customAmounts: {},
+      settlements: Object.fromEntries(
+        participants.map((member, participantIndex) => [
+          member.id,
+          settlementPatterns[index][participantIndex] ?? "unsettled",
+        ]),
+      ),
     };
   });
 }
