@@ -12,18 +12,24 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 import Avatar from "../../components/Avatar";
-import IconButton from "../../components/IconButton";
+import ConfirmDialog from "../../components/ConfirmDialog";
 import MemberActionMenu from "../../components/MemberActionMenu";
 import PollCard from "../../components/PollCard";
 import ScreenHeader from "../../components/ScreenHeader";
 import SectionLabel from "../../components/SectionLabel";
 import TextLink from "../../components/TextLink";
+import TripSectionNav from "../../components/TripSectionNav";
 import { describeDates, describeDestination } from "../../components/TripCard";
 import TripCover from "../../components/TripCover";
 import TripInfoRow from "../../components/TripInfoRow";
 import { colors, fonts, spacing } from "../../constants/theme";
 import useAuth from "../../hooks/useAuth";
 import { useTrip } from "../../hooks/useTrips";
+import useTripExpenses from "../../hooks/useTripExpenses";
+import {
+  areAllExpensesSettled,
+  countUnsettledExpensesForParticipant,
+} from "../../data/expensesStore";
 import { getTripChatId } from "../../services/chatService";
 import {
   acceptInvitation,
@@ -64,6 +70,12 @@ export default function TripDetailsScreen({ navigation, route }) {
   const { tripId } = route.params;
   const { user } = useAuth();
   const trip = useTrip(tripId);
+  useTripExpenses(trip);
+  const activeMemberIds = (trip?.members ?? [])
+    .filter((member) => member.role !== "invited")
+    .map((member) => member.id);
+  const expensesSettled = areAllExpensesSettled(tripId, activeMemberIds);
+  const unsettledExpenseCount = countUnsettledExpensesForParticipant(tripId, user.id);
   const [suggestPollId, setSuggestPollId] = useState(null);
   const [newPollOpen, setNewPollOpen] = useState(false);
   const [busyPollId, setBusyPollId] = useState(null);
@@ -74,6 +86,8 @@ export default function TripDetailsScreen({ navigation, route }) {
   const [leaveError, setLeaveError] = useState(null);
   const [selectedMember, setSelectedMember] = useState(null);
   const [memberError, setMemberError] = useState(null);
+  const [tripCloseError, setTripCloseError] = useState(null);
+  const [endTripConfirmOpen, setEndTripConfirmOpen] = useState(false);
 
   if (!trip) {
     if (leaving) {
@@ -144,12 +158,30 @@ export default function TripDetailsScreen({ navigation, route }) {
   };
 
   const canLeave = canLeaveTrip(trip, user.id);
+  const leaveBlocked = unsettledExpenseCount === null || unsettledExpenseCount > 0;
 
   const handleLeave = () => {
+    if (unsettledExpenseCount === null || unsettledExpenseCount > 0) {
+      setLeaveError(
+        unsettledExpenseCount === null
+          ? "Checking your expense settlement status. Please try again."
+          : "Settle all expenses assigned to you before leaving this trip.",
+      );
+      return;
+    }
     const leave = async () => {
       setLeaving(true);
       setLeaveError(null);
       try {
+        const remainingUnsettled = countUnsettledExpensesForParticipant(
+          trip.id,
+          user.id,
+        );
+        if (remainingUnsettled === null || remainingUnsettled > 0) {
+          setLeaving(false);
+          setLeaveError("Settle all expenses assigned to you before leaving this trip.");
+          return;
+        }
         await leaveTrip(trip.id, user.id);
         navigation.popTo("Main", { screen: "Trips" });
       } catch {
@@ -163,6 +195,22 @@ export default function TripDetailsScreen({ navigation, route }) {
       "Leave trip",
       leave,
     );
+  };
+
+  const handleConfirmEndTrip = async () => {
+    setEndTripConfirmOpen(false);
+    if (!areAllExpensesSettled(tripId, activeMemberIds)) {
+      setTripCloseError("Settle all trip expenses before ending this trip.");
+      return;
+    }
+
+    setTripCloseError(null);
+    try {
+      await closeTrip(tripId);
+      navigation.navigate("Main", { screen: "Trips" });
+    } catch {
+      setTripCloseError("Could not end the trip. Please try again.");
+    }
   };
 
   const openProfile = (memberId) =>
@@ -233,23 +281,6 @@ export default function TripDetailsScreen({ navigation, route }) {
       <ScreenHeader
         title={trip.name}
         onBack={() => navigation.goBack()}
-        right={
-          !isInvited ? (
-            <IconButton
-              icon="chatbubbles-outline"
-              accessibilityLabel="Open trip chat"
-              onPress={() =>
-                navigation.navigate("Main", {
-                  screen: "Chats",
-                  params: {
-                    openChatId: getTripChatId(trip.id),
-                    returnToTripId: trip.id,
-                  },
-                })
-              }
-            />
-          ) : null
-        }
       />
 
       <ScrollView contentContainerStyle={styles.content}>
@@ -260,6 +291,28 @@ export default function TripDetailsScreen({ navigation, route }) {
             <Text style={styles.description}>{trip.description}</Text>
           ) : null}
         </View>
+
+        <TripSectionNav
+          activeSection="trip"
+          onSelectTrip={() => {}}
+          onSelectExpenses={
+            isInvited
+              ? undefined
+              : () => navigation.navigate("Expenses", { tripId: trip.id })
+          }
+          onOpenChat={
+            isInvited
+              ? undefined
+              : () =>
+                  navigation.navigate("Main", {
+                    screen: "Chats",
+                    params: {
+                      openChatId: getTripChatId(trip.id),
+                      returnToTripId: trip.id,
+                    },
+                  })
+          }
+        />
 
         {isInvited ? (
           <View style={styles.inviteBanner}>
@@ -391,23 +444,30 @@ export default function TripDetailsScreen({ navigation, route }) {
             <Text style={styles.managementLabel}>TRIP MANAGEMENT</Text>
 
             <Pressable
-              style={styles.endTripButton}
-              onPress={async () => {
-                try {
-                  await closeTrip(tripId);
-                  navigation.navigate("Main", {
-                    screen: "Trips",
-                  });
-                } catch (error) {
-                  setError("Could not end the trip. Please try again.");
-                }
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !expensesSettled }}
+              disabled={!expensesSettled}
+              style={[styles.endTripButton, !expensesSettled && styles.disabledAction]}
+              onPress={() => {
+                setTripCloseError(null);
+                setEndTripConfirmOpen(true);
               }}
             >
               <Text style={styles.endTripText}>End trip</Text>
             </Pressable>
 
-            <Text style={styles.managementDescription}>
-              End this trip for all participants.
+            {tripCloseError ? (
+              <Text style={styles.closeTripError}>{tripCloseError}</Text>
+            ) : null}
+            <Text
+              style={[
+                styles.managementDescription,
+                !expensesSettled && styles.expenseBlockMessage,
+              ]}
+            >
+              {expensesSettled
+                ? "End this trip for all participants."
+                : "Settle all trip expenses before ending this trip."}
             </Text>
           </View>
         )}
@@ -418,16 +478,29 @@ export default function TripDetailsScreen({ navigation, route }) {
             ) : null}
             <Pressable
               accessibilityRole="button"
-              disabled={leaving}
+              accessibilityState={{ disabled: leaving || leaveBlocked }}
+              disabled={leaving || leaveBlocked}
               onPress={handleLeave}
-              style={[styles.endTripButton, leaving && styles.disabledAction]}
+              style={[
+                styles.endTripButton,
+                (leaving || leaveBlocked) && styles.disabledAction,
+              ]}
             >
               <Text style={styles.endTripText}>
                 {leaving ? "Leaving…" : "Leave trip"}
               </Text>
             </Pressable>
-            <Text style={styles.managementDescription}>
-              You'll lose access to this trip and its group chat.
+            <Text
+              style={[
+                styles.managementDescription,
+                leaveBlocked && styles.expenseBlockMessage,
+              ]}
+            >
+              {unsettledExpenseCount === null
+                ? "Checking your expense settlement status…"
+                : unsettledExpenseCount > 0
+                  ? "Settle all expenses assigned to you before leaving this trip."
+                  : "You'll lose access to this trip and its group chat."}
             </Text>
           </View>
         ) : null}
@@ -440,6 +513,14 @@ export default function TripDetailsScreen({ navigation, route }) {
           onSubmit={(value) => addPollOption(trip.id, suggestPoll.id, value, user.id)}
         />
       ) : null}
+      <ConfirmDialog
+        visible={endTripConfirmOpen}
+        title="End this trip?"
+        message="Are you sure you want to end this trip for all participants?"
+        confirmLabel="End trip"
+        onCancel={() => setEndTripConfirmOpen(false)}
+        onConfirm={handleConfirmEndTrip}
+      />
       <MemberActionMenu
         member={selectedMember}
         userId={user.id}
@@ -653,6 +734,15 @@ const styles = StyleSheet.create({
   managementDescription: {
     color: colors.textMuted,
     fontFamily: fonts.regular,
+    fontSize: 12,
+  },
+  expenseBlockMessage: {
+    color: colors.error,
+  },
+  closeTripError: {
+    marginTop: 8,
+    color: colors.error,
+    fontFamily: fonts.medium,
     fontSize: 12,
   },
 });
