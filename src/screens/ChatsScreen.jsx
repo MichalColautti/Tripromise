@@ -44,8 +44,8 @@ import {
 } from "../services/friendService";
 import { canLeaveTrip } from "../services/tripService";
 import { formatChatTime, formatDateRange } from "../utils/dates";
-import { getInitials } from "../utils/text";
 
+import Avatar from "../components/Avatar";
 const tabs = ["Trips", "Friends"];
 
 function getMessagePreview(chat, userId, showSender) {
@@ -77,11 +77,16 @@ function toTripChatItem(trip, chat, userId) {
     name: trip.name,
     details: details || "Details are still being planned",
     participantCount: participants.length,
-    participantNames: participants.map((member) => member.name),
+    participants: participants.map((member) => ({
+      id: member.id,
+      name: member.name,
+      photoURL: member.photoURL ?? null,
+    })),
     preview: getMessagePreview(chat, userId, true),
     time: formatChatTime(chat?.lastMessage?.createdAt),
     unread: chat?.unreadCounts[userId] ?? 0,
-    lastActivity: chat?.lastMessage?.createdAt?.getTime() ?? trip.createdAt ?? 0,
+    lastActivity:
+      chat?.lastMessage?.createdAt?.getTime() ?? trip.createdAt ?? 0,
   };
 }
 
@@ -94,7 +99,7 @@ function toConversationItem(chat, friends, userId) {
     id: chat.id,
     friendId,
     name,
-    initials: friend?.initials || getInitials(name),
+    photoURL: friend?.photoURL ?? null,
     preview: chat.blockedBy.includes(userId)
       ? "You blocked this user"
       : getMessagePreview(chat, userId, false),
@@ -139,42 +144,6 @@ function TripChatCard({ chat, onPress }) {
   );
 }
 
-function FriendAvatar({ initials, large = false, request = false, onPress }) {
-  const avatar = (
-    <View
-      style={[
-        styles.friendAvatar,
-        large && styles.suggestedAvatar,
-        request && styles.requestAvatar,
-      ]}
-    >
-      <Text
-        style={[
-          styles.friendInitials,
-          large && styles.suggestedInitials,
-          request && styles.requestInitials,
-        ]}
-      >
-        {initials}
-      </Text>
-    </View>
-  );
-
-  if (onPress) {
-    return (
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel="View profile"
-        style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-      >
-        {avatar}
-      </Pressable>
-    );
-  }
-
-  return avatar;
-}
 function MoreButton({ name, onPress }) {
   return (
     <Pressable
@@ -182,7 +151,10 @@ function MoreButton({ name, onPress }) {
       accessibilityLabel={`Options for ${name}`}
       hitSlop={6}
       onPress={onPress}
-      style={({ pressed }) => [styles.moreButton, pressed && styles.pressedCard]}
+      style={({ pressed }) => [
+        styles.moreButton,
+        pressed && styles.pressedCard,
+      ]}
     >
       <Ionicons name="ellipsis-vertical" size={18} color={colors.textMuted} />
     </Pressable>
@@ -199,7 +171,7 @@ function RecentConversationCard({ conversation, onPress, onMore }) {
         ...(pressed ? [styles.pressedCard] : []),
       ]}
     >
-      <FriendAvatar initials={conversation.initials} />
+      <Avatar name={conversation.name} photoURL={conversation.photoURL} />
       <View style={styles.conversationContent}>
         <View style={styles.conversationTitleRow}>
           <Text numberOfLines={1} style={styles.friendName}>
@@ -229,7 +201,11 @@ function OtherFriendCard({ friend, onPress, onProfilePress, onMore }) {
         ...(pressed ? [styles.pressedCard] : []),
       ]}
     >
-      <FriendAvatar initials={friend.initials} onPress={onProfilePress} />
+      <Avatar
+        name={friend.name}
+        photoURL={friend.photoURL}
+        onPress={onProfilePress}
+      />
 
       <View style={styles.otherFriendContent}>
         <Text style={styles.friendName}>{friend.name}</Text>
@@ -258,9 +234,10 @@ function SuggestedTravelerCard({
 
   return (
     <View style={styles.suggestedCard}>
-      <FriendAvatar
-        initials={traveler.initials}
-        large
+      <Avatar
+        name={traveler.name}
+        photoURL={traveler.photoURL}
+        size={48}
         onPress={onProfilePress}
       />
       <View style={styles.suggestedContent}>
@@ -314,7 +291,7 @@ function FriendRequestCard({ request, onAccept, onDecline, isBusy }) {
   return (
     <View style={styles.friendRequestCard}>
       <View style={styles.requestPersonRow}>
-        <FriendAvatar initials={request.initials} request />
+        <Avatar name={request.name} photoURL={request.photoURL} size={52} />
         <View style={styles.requestPersonInfo}>
           <Text style={styles.requestName}>{request.name}</Text>
           <Text style={styles.requestLocation}>{request.location}</Text>
@@ -449,7 +426,9 @@ export default function ChatsScreen({ navigation, route }) {
           confirmLabel: "Remove",
           onConfirm: () =>
             removeFriend(userId, target.friendId).catch(
-              showActionError("We couldn’t remove this friend. Please try again."),
+              showActionError(
+                "We couldn’t remove this friend. Please try again.",
+              ),
             ),
         }),
       );
@@ -489,7 +468,9 @@ export default function ChatsScreen({ navigation, route }) {
     setReportTarget(null);
     if (alsoBlock) {
       await blockUser(chatId, userId, target.friendId).catch(
-        showActionError("Your report was sent, but we couldn't block this user."),
+        showActionError(
+          "Your report was sent, but we couldn't block this user.",
+        ),
       );
     }
     afterSheetClosed(() =>
@@ -523,7 +504,8 @@ export default function ChatsScreen({ navigation, route }) {
     const chatsById = new Map(chats.map((chat) => [chat.id, chat]));
     trips
       .filter(
-        (trip) => !isTripChatInSync(chatsById.get(getTripChatId(trip.id)), trip),
+        (trip) =>
+          !isTripChatInSync(chatsById.get(getTripChatId(trip.id)), trip),
       )
       .forEach((trip) => {
         syncTripChat(trip).catch(() => {});
@@ -551,7 +533,7 @@ export default function ChatsScreen({ navigation, route }) {
           id: chatId,
           friendId: friend.id,
           name: friend.name,
-          initials: friend.initials,
+          photoURL: friend.photoURL,
         },
         "friend",
       );
@@ -1199,14 +1181,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
-  suggestedAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-  },
-  suggestedInitials: {
-    fontSize: 12,
-  },
+
   suggestedContent: {
     flex: 1,
     minWidth: 0,
@@ -1479,14 +1454,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-  requestAvatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-  },
-  requestInitials: {
-    fontSize: 13,
-  },
+
   requestPersonInfo: {
     flex: 1,
   },
@@ -1651,19 +1619,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.04,
     shadowRadius: 6,
     elevation: 1,
-  },
-  friendAvatar: {
-    width: 40,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 20,
-    backgroundColor: "#D9EEE8",
-  },
-  friendInitials: {
-    color: colors.link,
-    fontFamily: fonts.semiBold,
-    fontSize: 11,
   },
   conversationContent: {
     flex: 1,

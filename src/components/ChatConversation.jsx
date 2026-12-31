@@ -95,8 +95,7 @@ function ChatMenu({
     if (action === "participants") {
       onShowDialog({
         title: "Participants",
-        message:
-          (chat.participantNames || []).join("\n") || "No participants yet.",
+        participants: chat.participants || [],
       });
       return;
     }
@@ -121,8 +120,7 @@ function ChatMenu({
     if (action === "block") {
       onShowDialog({
         title: `Block ${chat.name}?`,
-        message:
-          BLOCK_USER_MESSAGE,
+        message: BLOCK_USER_MESSAGE,
         actions: [
           { label: "Cancel", variant: "secondary" },
           { label: "Block", variant: "destructive", onPress: onBlock },
@@ -133,8 +131,7 @@ function ChatMenu({
     if (action === "remove") {
       onShowDialog({
         title: `Remove ${chat.name}?`,
-        message:
-          REMOVE_FRIEND_MESSAGE,
+        message: REMOVE_FRIEND_MESSAGE,
         actions: [
           { label: "Cancel", variant: "secondary" },
           { label: "Remove", variant: "destructive", onPress: onRemoveFriend },
@@ -253,9 +250,11 @@ export default function ChatConversation({
   const navigation = useNavigation();
   const { user } = useAuth();
   const liveChat = useChat(chat.id);
-  const { messages: storedMessages, isLoading, error } = useChatMessages(
-    chat.id,
-  );
+  const {
+    messages: storedMessages,
+    isLoading,
+    error,
+  } = useChatMessages(chat.id);
   const [draft, setDraft] = useState("");
   const [menuVisible, setMenuVisible] = useState(false);
   const [dialog, setDialog] = useState(null);
@@ -429,7 +428,6 @@ export default function ChatConversation({
 
   const canSend = Boolean(draft.trim()) && Boolean(liveChat) && !isReadOnly;
 
-
   return (
     <SafeAreaView edges={["bottom"]} style={styles.safeArea}>
       <KeyboardAvoidingView
@@ -457,6 +455,7 @@ export default function ChatConversation({
           ) : (
             <Avatar
               name={chat.name}
+              photoURL={chat.photoURL}
               size={42}
               onPress={
                 isBlocked
@@ -556,10 +555,7 @@ export default function ChatConversation({
               accessibilityState={{ disabled: !canSend }}
               disabled={!canSend}
               onPress={sendMessage}
-              style={[
-                styles.sendButton,
-                !canSend && styles.sendButtonDisabled,
-              ]}
+              style={[styles.sendButton, !canSend && styles.sendButtonDisabled]}
             >
               <Ionicons name="arrow-up" size={21} color={colors.surface} />
             </Pressable>
@@ -605,7 +601,41 @@ export default function ChatConversation({
             />
             <View accessibilityRole="alert" style={styles.dialogCard}>
               <Text style={styles.dialogTitle}>{dialog.title}</Text>
-              <Text style={styles.dialogMessage}>{dialog.message}</Text>
+
+              {dialog.participants ? (
+                <View style={styles.participantsList}>
+                  {dialog.participants.length > 0 ? (
+                    dialog.participants.map((participant) => (
+                      <Pressable
+                        key={participant.id}
+                        onPress={() => {
+                          setDialog(null);
+                          navigation.navigate("UserProfile", {
+                            userId: participant.id,
+                            showBackButton: true,
+                          });
+                        }}
+                        style={styles.participantRow}
+                      >
+                        <Avatar
+                          name={participant.name}
+                          photoURL={participant.photoURL}
+                          size={40}
+                        />
+                        <Text style={styles.participantName}>
+                          {participant.name}
+                        </Text>
+                      </Pressable>
+                    ))
+                  ) : (
+                    <Text style={styles.dialogMessage}>
+                      No participants yet.
+                    </Text>
+                  )}
+                </View>
+              ) : (
+                <Text style={styles.dialogMessage}>{dialog.message}</Text>
+              )}
               <View style={styles.dialogActions}>
                 {dialog.actions.map((action) => (
                   <Pressable
@@ -896,6 +926,20 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontFamily: fonts.semiBold,
     fontSize: 12,
+  },
+  participantsList: {
+    marginTop: 16,
+    gap: 12,
+  },
+  participantRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  participantName: {
+    color: colors.text,
+    fontFamily: fonts.medium,
+    fontSize: 13,
   },
   dialogPrimaryLabel: { color: colors.surface },
   dialogDestructiveLabel: { color: colors.error },
