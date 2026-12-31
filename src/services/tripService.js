@@ -1,4 +1,3 @@
-import { getInitials } from "../utils/text";
 import {
   arrayRemove,
   collection,
@@ -31,7 +30,13 @@ function displayName(person) {
 
 function toMember(person, role) {
   const name = displayName(person);
-  return { id: person.id, name, initials: getInitials(name), role };
+
+  return {
+    id: person.id,
+    name,
+    photoURL: person.photoURL ?? null,
+    role,
+  };
 }
 
 function textOption(label, voterIds = []) {
@@ -73,9 +78,7 @@ function clean(data) {
 
 function inferredFieldSource(trip, type) {
   const isDestination = type === "destination";
-  const tripValue = isDestination
-    ? trip.destination?.trim()
-    : trip.startDate;
+  const tripValue = isDestination ? trip.destination?.trim() : trip.startDate;
   const fieldPolls = (trip.polls ?? []).filter((poll) => poll.type === type);
   if (!tripValue) {
     return fieldPolls.length ? "vote" : null;
@@ -95,8 +98,7 @@ function inferredFieldSource(trip, type) {
     }
     return (
       winner.startDate === trip.startDate &&
-      (winner.endDate ?? winner.startDate) ===
-        (trip.endDate ?? trip.startDate)
+      (winner.endDate ?? winner.startDate) === (trip.endDate ?? trip.startDate)
     );
   });
 
@@ -154,15 +156,25 @@ function mutatePoll(tripId, pollId, update, userId) {
 
 export function subscribeTrips(user, onChange, onError) {
   const q = query(tripsRef, where("memberIds", "array-contains", user.id));
+
   return onSnapshot(
     q,
-    (snap) => {
-      const trips = snap.docs
-        .map(fromSnap)
-        .filter((trip) => trip.activeMemberIds.includes(user.id))
-        .sort((a, b) => b.createdAt - a.createdAt);
-      cacheAll(trips);
-      onChange(trips);
+    async (snap) => {
+      try {
+        const trips = snap.docs
+          .map(fromSnap)
+          .filter((trip) => trip.activeMemberIds.includes(user.id))
+          .sort((a, b) => b.createdAt - a.createdAt);
+
+        const tripsWithPhotos = await Promise.all(
+          trips.map((trip) => addMemberPhotos(trip)),
+        );
+
+        cacheAll(tripsWithPhotos);
+        onChange(tripsWithPhotos);
+      } catch (error) {
+        onError?.(error);
+      }
     },
     onError,
   );
@@ -210,8 +222,16 @@ export function subscribeTrip(tripId, onChange, onError) {
         return;
       }
       const trip = fromSnap(snap);
+
       tripCache.set(trip.id, trip);
       onChange(trip);
+
+      addMemberPhotos(trip)
+        .then((tripWithPhotos) => {
+          tripCache.set(tripWithPhotos.id, tripWithPhotos);
+          onChange(tripWithPhotos);
+        })
+        .catch(onError);
     },
     onError,
   );
@@ -429,32 +449,37 @@ export async function declineInvitation(tripId, userId) {
 }
 
 export async function castVote(tripId, pollId, optionId, userId) {
-  await mutatePoll(tripId, pollId, (poll) => {
-    if (poll.status !== "open") {
-      return poll;
-    }
-    return {
-      ...poll,
-      options: poll.options.map((option) => {
-        const hasVoted = option.voterIds.includes(userId);
-        if (option.id === optionId) {
-          return {
-            ...option,
-            voterIds: hasVoted
-              ? option.voterIds.filter((id) => id !== userId)
-              : [...option.voterIds, userId],
-          };
-        }
-        if (!poll.allowMultiple && hasVoted) {
-          return {
-            ...option,
-            voterIds: option.voterIds.filter((id) => id !== userId),
-          };
-        }
-        return option;
-      }),
-    };
-  }, userId);
+  await mutatePoll(
+    tripId,
+    pollId,
+    (poll) => {
+      if (poll.status !== "open") {
+        return poll;
+      }
+      return {
+        ...poll,
+        options: poll.options.map((option) => {
+          const hasVoted = option.voterIds.includes(userId);
+          if (option.id === optionId) {
+            return {
+              ...option,
+              voterIds: hasVoted
+                ? option.voterIds.filter((id) => id !== userId)
+                : [...option.voterIds, userId],
+            };
+          }
+          if (!poll.allowMultiple && hasVoted) {
+            return {
+              ...option,
+              voterIds: option.voterIds.filter((id) => id !== userId),
+            };
+          }
+          return option;
+        }),
+      };
+    },
+    userId,
+  );
 }
 
 export async function addPollOption(tripId, pollId, value, userId) {
@@ -663,7 +688,9 @@ function mergeEditedPolls(currentPolls, originalPolls, editedPolls) {
         }
 
         const originalOption = originalOptions.get(currentOption.id);
-        if (!pollOptionChanged(currentPoll.type, originalOption, editedOption)) {
+        if (
+          !pollOptionChanged(currentPoll.type, originalOption, editedOption)
+        ) {
           mergedOptions.push(currentOption);
         } else if (currentPoll.type === "dates") {
           mergedOptions.push({
@@ -689,19 +716,23 @@ function mergeEditedPolls(currentPolls, originalPolls, editedPolls) {
         throw new Error("Each vote needs at least two options.");
       }
 
-      return [{
-        ...currentPoll,
-        status: reopened ? "open" : currentPoll.status,
-        winnerId: reopened ? null : currentPoll.winnerId,
-        options: mergedOptions,
-      }];
+      return [
+        {
+          ...currentPoll,
+          status: reopened ? "open" : currentPoll.status,
+          winnerId: reopened ? null : currentPoll.winnerId,
+          options: mergedOptions,
+        },
+      ];
     }
 
-    return [{
-      ...currentPoll,
-      status: "open",
-      winnerId: null,
-    }];
+    return [
+      {
+        ...currentPoll,
+        status: "open",
+        winnerId: null,
+      },
+    ];
   });
 
   const currentIds = new Set(currentPolls.map((poll) => poll.id));
@@ -769,13 +800,13 @@ export async function saveTripEdits(
     const originalPollById = new Map(
       (originalPolls ?? []).map((poll) => [poll.id, poll]),
     );
-    const editedPollById = new Map((polls ?? []).map((poll) => [poll.id, poll]));
+    const editedPollById = new Map(
+      (polls ?? []).map((poll) => [poll.id, poll]),
+    );
     const reopenedPolls = (currentTrip.polls ?? []).filter((poll) => {
       const originalPoll = originalPollById.get(poll.id);
       const editedPoll = editedPollById.get(poll.id);
-      return (
-        originalPoll?.status === "closed" && editedPoll?.status === "open"
-      );
+      return originalPoll?.status === "closed" && editedPoll?.status === "open";
     });
 
     let nextDestination = trimmedDestination || null;
@@ -784,8 +815,9 @@ export async function saveTripEdits(
         ? currentTrip.destinationSource
         : destinationSource;
     let nextStartDate =
-      startDate === undefined ? currentTrip.startDate ?? null : startDate;
-    let nextEndDate = endDate === undefined ? currentTrip.endDate ?? null : endDate;
+      startDate === undefined ? (currentTrip.startDate ?? null) : startDate;
+    let nextEndDate =
+      endDate === undefined ? (currentTrip.endDate ?? null) : endDate;
     let nextDatesSource =
       datesSource === undefined ? currentTrip.datesSource : datesSource;
 
@@ -848,4 +880,23 @@ export async function saveTripEdits(
 
   tripCache.set(tripId, savedTrip);
   return savedTrip;
+}
+
+async function addMemberPhotos(trip) {
+  const members = await Promise.all(
+    (trip.members ?? []).map(async (member) => {
+      const profileSnap = await getDoc(doc(db, "userProfiles", member.id));
+
+      if (!profileSnap.exists()) {
+        return { ...member, photoURL: null };
+      }
+
+      return {
+        ...member,
+        photoURL: profileSnap.data().photoURL ?? null,
+      };
+    }),
+  );
+
+  return { ...trip, members };
 }

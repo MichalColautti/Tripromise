@@ -24,11 +24,9 @@ export default function PastTripDetailsScreen({ navigation, route }) {
   const { tripId } = route.params;
   const { user } = useAuth();
   const trip = useTrip(tripId);
-  const activeMembers = trip.members.filter((member) =>
-    trip.activeMemberIds?.includes(member.id),
-  );
-  trip.members = activeMembers;
+
   const [selectedMember, setSelectedMember] = useState(null);
+
   if (!trip) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -37,6 +35,10 @@ export default function PastTripDetailsScreen({ navigation, route }) {
       </SafeAreaView>
     );
   }
+
+  const activeMembers = trip.members.filter((member) =>
+    trip.activeMemberIds?.includes(member.id),
+  );
 
   return (
     <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
@@ -88,18 +90,22 @@ export default function PastTripDetailsScreen({ navigation, route }) {
 
         <View style={styles.sectionHeader}>
           <SectionLabel style={styles.flatLabel}>
-            People · {trip.members.length}
+            People · {activeMembers.length}
           </SectionLabel>
         </View>
         <View style={styles.card}>
-          {trip.members.map((member) => (
+          {activeMembers.map((member) => (
             <Pressable
               key={member.id}
               onPress={() => setSelectedMember(member)}
               style={styles.member}
               accessibilityRole="button"
             >
-              <Avatar name={member.name} muted={member.role === "invited"} />
+              <Avatar
+                name={member.name}
+                photoURL={member.photoURL}
+                muted={member.role === "invited"}
+              />
 
               <Text numberOfLines={1} style={styles.memberName}>
                 {member.id === user.id ? `${member.name} (you)` : member.name}

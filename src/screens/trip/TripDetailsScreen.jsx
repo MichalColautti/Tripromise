@@ -75,7 +75,10 @@ export default function TripDetailsScreen({ navigation, route }) {
     .filter((member) => member.role !== "invited")
     .map((member) => member.id);
   const expensesSettled = areAllExpensesSettled(tripId, activeMemberIds);
-  const unsettledExpenseCount = countUnsettledExpensesForParticipant(tripId, user.id);
+  const unsettledExpenseCount = countUnsettledExpensesForParticipant(
+    tripId,
+    user.id,
+  );
   const [suggestPollId, setSuggestPollId] = useState(null);
   const [newPollOpen, setNewPollOpen] = useState(false);
   const [busyPollId, setBusyPollId] = useState(null);
@@ -158,7 +161,8 @@ export default function TripDetailsScreen({ navigation, route }) {
   };
 
   const canLeave = canLeaveTrip(trip, user.id);
-  const leaveBlocked = unsettledExpenseCount === null || unsettledExpenseCount > 0;
+  const leaveBlocked =
+    unsettledExpenseCount === null || unsettledExpenseCount > 0;
 
   const handleLeave = () => {
     if (unsettledExpenseCount === null || unsettledExpenseCount > 0) {
@@ -179,7 +183,9 @@ export default function TripDetailsScreen({ navigation, route }) {
         );
         if (remainingUnsettled === null || remainingUnsettled > 0) {
           setLeaving(false);
-          setLeaveError("Settle all expenses assigned to you before leaving this trip.");
+          setLeaveError(
+            "Settle all expenses assigned to you before leaving this trip.",
+          );
           return;
         }
         await leaveTrip(trip.id, user.id);
@@ -278,10 +284,7 @@ export default function TripDetailsScreen({ navigation, route }) {
 
   return (
     <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
-      <ScreenHeader
-        title={trip.name}
-        onBack={() => navigation.goBack()}
-      />
+      <ScreenHeader title={trip.name} onBack={() => navigation.goBack()} />
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
@@ -327,7 +330,10 @@ export default function TripDetailsScreen({ navigation, route }) {
                 accessibilityRole="button"
                 disabled={inviteBusy}
                 onPress={handleAccept}
-                style={[styles.acceptButton, inviteBusy && styles.disabledAction]}
+                style={[
+                  styles.acceptButton,
+                  inviteBusy && styles.disabledAction,
+                ]}
               >
                 <Text style={styles.acceptButtonLabel}>Accept</Text>
               </Pressable>
@@ -422,7 +428,11 @@ export default function TripDetailsScreen({ navigation, route }) {
               style={styles.member}
               accessibilityRole="button"
             >
-              <Avatar name={member.name} muted={member.role === "invited"} />
+              <Avatar
+                name={member.name}
+                photoURL={member.photoURL}
+                muted={member.role === "invited"}
+              />
 
               <Text numberOfLines={1} style={styles.memberName}>
                 {member.id === user.id ? `${member.name} (you)` : member.name}
@@ -447,7 +457,10 @@ export default function TripDetailsScreen({ navigation, route }) {
               accessibilityRole="button"
               accessibilityState={{ disabled: !expensesSettled }}
               disabled={!expensesSettled}
-              style={[styles.endTripButton, !expensesSettled && styles.disabledAction]}
+              style={[
+                styles.endTripButton,
+                !expensesSettled && styles.disabledAction,
+              ]}
               onPress={() => {
                 setTripCloseError(null);
                 setEndTripConfirmOpen(true);
@@ -473,9 +486,7 @@ export default function TripDetailsScreen({ navigation, route }) {
         )}
         {canLeave ? (
           <View style={styles.tripManagement}>
-            {leaveError ? (
-              <Text style={styles.error}>{leaveError}</Text>
-            ) : null}
+            {leaveError ? <Text style={styles.error}>{leaveError}</Text> : null}
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ disabled: leaving || leaveBlocked }}
@@ -510,7 +521,9 @@ export default function TripDetailsScreen({ navigation, route }) {
         <SuggestOptionSheet
           poll={suggestPoll}
           onClose={() => setSuggestPollId(null)}
-          onSubmit={(value) => addPollOption(trip.id, suggestPoll.id, value, user.id)}
+          onSubmit={(value) =>
+            addPollOption(trip.id, suggestPoll.id, value, user.id)
+          }
         />
       ) : null}
       <ConfirmDialog

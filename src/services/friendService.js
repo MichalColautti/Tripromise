@@ -55,6 +55,7 @@ function profileFromSnapshot(snapshot) {
     id: snapshot.id,
     initials: getInitials(name),
     name,
+    photoURL: data.photoURL ?? null,
     location: location || "Tripromise member",
     detail: location ? `Based in ${location}` : "On Tripromise",
   };
