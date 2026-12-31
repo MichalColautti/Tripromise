@@ -215,23 +215,22 @@ export async function fetchTrip(tripId) {
 export function subscribeTrip(tripId, onChange, onError) {
   return onSnapshot(
     doc(db, "trips", tripId),
-    (snap) => {
+    async (snap) => {
       if (!snap.exists()) {
         tripCache.delete(tripId);
         onChange(null);
         return;
       }
-      const trip = fromSnap(snap);
 
-      tripCache.set(trip.id, trip);
-      onChange(trip);
+      try {
+        const trip = fromSnap(snap);
+        const tripWithPhotos = await addMemberPhotos(trip);
 
-      addMemberPhotos(trip)
-        .then((tripWithPhotos) => {
-          tripCache.set(tripWithPhotos.id, tripWithPhotos);
-          onChange(tripWithPhotos);
-        })
-        .catch(onError);
+        tripCache.set(tripWithPhotos.id, tripWithPhotos);
+        onChange(tripWithPhotos);
+      } catch (error) {
+        onError?.(error);
+      }
     },
     onError,
   );
