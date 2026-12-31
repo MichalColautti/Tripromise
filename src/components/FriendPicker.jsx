@@ -1,6 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 import { colors, fonts } from "../constants/theme";
 import Avatar from "./Avatar";
@@ -60,9 +67,13 @@ export default function FriendPicker({
               accessibilityState={{ checked: selected, disabled: locked }}
               disabled={locked}
               onPress={() => onToggle(friend.id)}
-              style={[styles.row, selected && styles.selectedRow, locked && styles.lockedRow]}
+              style={[
+                styles.row,
+                selected && styles.selectedRow,
+                locked && styles.lockedRow,
+              ]}
             >
-              <Avatar name={friend.name} />
+              <Avatar name={friend.name} photoURL={friend.photoURL} />
               <View style={styles.info}>
                 <Text numberOfLines={1} style={styles.name}>
                   {friend.name}

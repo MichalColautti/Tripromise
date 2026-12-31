@@ -1,7 +1,6 @@
 import {
   View,
   Text,
-  Image,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
@@ -20,7 +19,8 @@ import {
 import BrandHeader from "../components/BrandHeader";
 import ScreenHeader from "../components/ScreenHeader";
 import { colors, fonts, spacing } from "../constants/theme";
-import { Pressable } from "react-native";
+import Avatar from "../components/Avatar";
+
 function RatingStars({ rating }) {
   return (
     <View style={styles.stars}>
@@ -41,7 +41,10 @@ function formatReviewDate(timestamp) {
 
   const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
 
+  if (Number.isNaN(date.getTime())) return "";
+
   return date.toLocaleDateString("en-US", {
+    day: "numeric",
     month: "long",
     year: "numeric",
   });
@@ -62,7 +65,7 @@ export default function ProfileScreen({ navigation, route }) {
   const [reviewsLoading, setReviewsLoading] = useState(true);
 
   useEffect(() => {
-    if (!user?.id) {
+    if (!profileUserId) {
       setProfile(null);
       setLoading(false);
       return;
@@ -111,10 +114,14 @@ export default function ProfileScreen({ navigation, route }) {
 
   const reviewsCount = reviews.length;
 
+  const validRatings = reviews
+    .map((review) => Number(review.rating))
+    .filter((rating) => Number.isFinite(rating) && rating >= 1 && rating <= 5);
+
   const averageRating =
-    reviewsCount > 0
-      ? reviews.reduce((sum, review) => sum + (Number(review.rating) || 0), 0) /
-        reviewsCount
+    validRatings.length > 0
+      ? validRatings.reduce((sum, rating) => sum + rating, 0) /
+        validRatings.length
       : 0;
 
   const name = profile?.name || (isOwnProfile ? user?.name : null) || "User";
@@ -189,13 +196,7 @@ export default function ProfileScreen({ navigation, route }) {
         ) : null}
 
         <View style={styles.profileHeader}>
-          {photoURL ? (
-            <Image source={{ uri: photoURL }} style={styles.avatar} />
-          ) : (
-            <View style={styles.avatarPlaceholder}>
-              <Ionicons name="person" size={45} color={colors.textMuted} />
-            </View>
-          )}
+          <Avatar name={name} photoURL={photoURL} size={105} />
 
           <View style={styles.userInfo}>
             <Text style={styles.name}>{name}</Text>
@@ -309,27 +310,20 @@ export default function ProfileScreen({ navigation, route }) {
               return (
                 <Card key={review.id} style={styles.reviewCard}>
                   <View style={styles.reviewTop}>
-                    <Pressable
-                      onPress={() =>
-                        navigation.navigate("UserProfile", {
-                          userId: review.authorId,
-                          showBackButton: true,
-                        })
+                    <Avatar
+                      name={authorName}
+                      photoURL={review.authorPhotoURL}
+                      size={42}
+                      onPress={
+                        review.authorId
+                          ? () =>
+                              navigation.navigate("UserProfile", {
+                                userId: review.authorId,
+                                showBackButton: true,
+                              })
+                          : undefined
                       }
-                    >
-                      {review.authorPhotoURL ? (
-                        <Image
-                          source={{ uri: review.authorPhotoURL }}
-                          style={styles.reviewAvatar}
-                        />
-                      ) : (
-                        <View style={styles.reviewAvatar}>
-                          <Text style={styles.reviewAvatarText}>
-                            {authorName.charAt(0).toUpperCase()}
-                          </Text>
-                        </View>
-                      )}
-                    </Pressable>
+                    />
 
                     <View style={styles.reviewAuthor}>
                       <Text style={styles.reviewName}>{authorName}</Text>
@@ -341,14 +335,12 @@ export default function ProfileScreen({ navigation, route }) {
 
                   <View style={styles.reviewRating}>
                     <RatingStars rating={reviewRating} />
-                    <Text style={styles.reviewTrip}>
-                      {review.tripName || "Trip review"}
-                    </Text>
+                    {review.tripName ? (
+                      <Text style={styles.reviewTrip}>{review.tripName}</Text>
+                    ) : null}
                   </View>
 
-                  <Text style={styles.reviewComment}>
-                    {review.comment || ""}
-                  </Text>
+                  <Text style={styles.reviewComment}>{review.comment}</Text>
                 </Card>
               );
             })
@@ -401,26 +393,6 @@ const styles = StyleSheet.create({
     gap: 16,
   },
 
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 15,
-    marginBottom: 28,
-  },
-  avatar: {
-    width: 105,
-    height: 105,
-    borderRadius: 53,
-    backgroundColor: "#E0E0E0",
-  },
-  avatarPlaceholder: {
-    width: 105,
-    height: 105,
-    borderRadius: 53,
-    backgroundColor: "#E0E0E0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
   userInfo: {
     flex: 1,
     justifyContent: "center",
@@ -557,19 +529,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
   },
-  reviewAvatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: "#E4EBE7",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  reviewAvatarText: {
-    fontSize: 17,
-    fontFamily: fonts.bold,
-    color: colors.primary,
-  },
+
   reviewAuthor: {
     flex: 1,
   },

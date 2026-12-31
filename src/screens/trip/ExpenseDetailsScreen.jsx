@@ -30,7 +30,9 @@ function formatAmount(amount, currency) {
 
 function getParticipantAmountCents(expense, participantIndex) {
   if (expense.splitMethod === "custom") {
-    return expense.customAmounts?.[expense.participantIds[participantIndex]] ?? 0;
+    return (
+      expense.customAmounts?.[expense.participantIds[participantIndex]] ?? 0
+    );
   }
 
   const totalCents = Math.round(expense.amount * 100);
@@ -112,7 +114,10 @@ export default function ExpenseDetailsScreen({ navigation, route }) {
   if (!trip || !expense) {
     return (
       <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
-        <ScreenHeader title="Expense details" onBack={() => navigation.goBack()} />
+        <ScreenHeader
+          title="Expense details"
+          onBack={() => navigation.goBack()}
+        />
         <Text style={styles.missing}>This expense is no longer available.</Text>
       </SafeAreaView>
     );
@@ -144,7 +149,10 @@ export default function ExpenseDetailsScreen({ navigation, route }) {
 
   return (
     <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
-      <ScreenHeader title="Expense details" onBack={() => navigation.goBack()} />
+      <ScreenHeader
+        title="Expense details"
+        onBack={() => navigation.goBack()}
+      />
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -152,7 +160,11 @@ export default function ExpenseDetailsScreen({ navigation, route }) {
         <View style={styles.summaryCard}>
           <View style={styles.summaryTop}>
             <View style={styles.expenseIcon}>
-              <Ionicons name={expense.icon ?? "receipt-outline"} size={22} color={colors.link} />
+              <Ionicons
+                name={expense.icon ?? "receipt-outline"}
+                size={22}
+                color={colors.link}
+              />
             </View>
             <Text numberOfLines={2} style={styles.expenseName}>
               {expense.name}
@@ -162,7 +174,27 @@ export default function ExpenseDetailsScreen({ navigation, route }) {
             </Text>
           </View>
           <View style={styles.separator} />
-          <DetailLine icon="person-outline" label="Paid by" value={paidByName} />
+          <View style={styles.detailLine}>
+            <Ionicons
+              name="person-outline"
+              size={19}
+              color={colors.textMuted}
+            />
+            <Text style={styles.detailLabel}>Paid by</Text>
+            <View style={styles.paidByInfo}>
+              <Avatar
+                name={paidByName}
+                photoURL={
+                  trip.members.find((member) => member.id === expense.paidById)
+                    ?.photoURL
+                }
+                size={30}
+              />
+              <Text numberOfLines={1} style={styles.detailValue}>
+                {paidByName}
+              </Text>
+            </View>
+          </View>
           <DetailLine
             icon="people-outline"
             label="Participants"
@@ -171,25 +203,37 @@ export default function ExpenseDetailsScreen({ navigation, route }) {
           <DetailLine
             icon="options-outline"
             label="Split method"
-            value={expense.splitMethod === "custom" ? "Custom amounts" : "Equally"}
+            value={
+              expense.splitMethod === "custom" ? "Custom amounts" : "Equally"
+            }
           />
         </View>
 
         <View style={styles.settlementHeading}>
           <SectionLabel style={styles.flatLabel}>Settlement</SectionLabel>
-          <Text style={styles.participantTotal}>{participants.length} people</Text>
+          <Text style={styles.participantTotal}>
+            {participants.length} people
+          </Text>
         </View>
         <View style={styles.settlementCard}>
           {participants.map((member) => {
             const status = expense.settlements?.[member.id] ?? "unsettled";
             const originalIndex = expense.participantIds.indexOf(member.id);
-            const amountCents = getParticipantAmountCents(expense, originalIndex);
+            const amountCents = getParticipantAmountCents(
+              expense,
+              originalIndex,
+            );
             return (
               <View key={member.id} style={styles.settlementRow}>
-                <Avatar name={member.name} size={40} />
+                <Avatar
+                  name={member.name}
+                  photoURL={member.photoURL}
+                  size={40}
+                />
                 <View style={styles.memberInfo}>
                   <Text numberOfLines={1} style={styles.memberName}>
-                    {member.name}{member.id === user.id ? " (you)" : ""}
+                    {member.name}
+                    {member.id === user.id ? " (you)" : ""}
                   </Text>
                   <Text style={styles.memberAmount}>
                     {formatAmount(amountCents / 100, expense.currency)}
@@ -207,17 +251,25 @@ export default function ExpenseDetailsScreen({ navigation, route }) {
         </View>
         {!canChangeStatus ? (
           <Text style={styles.permissionHint}>
-            Only the expense creator or trip organizer can update settlement status.
+            Only the expense creator or trip organizer can update settlement
+            status.
           </Text>
         ) : null}
       </ScrollView>
       {canManageExpense ? (
         <View style={styles.footer}>
-          {deleteError ? <Text style={styles.deleteError}>{deleteError}</Text> : null}
+          {deleteError ? (
+            <Text style={styles.deleteError}>{deleteError}</Text>
+          ) : null}
           <Pressable
             accessibilityRole="button"
-            onPress={() => navigation.navigate("ExpenseForm", { tripId, expenseId })}
-            style={({ pressed }) => [styles.editButton, pressed && styles.editButtonPressed]}
+            onPress={() =>
+              navigation.navigate("ExpenseForm", { tripId, expenseId })
+            }
+            style={({ pressed }) => [
+              styles.editButton,
+              pressed && styles.editButtonPressed,
+            ]}
           >
             <Ionicons name="create-outline" size={19} color={colors.link} />
             <Text style={styles.editLabel}>Edit expense</Text>
@@ -225,7 +277,10 @@ export default function ExpenseDetailsScreen({ navigation, route }) {
           <Pressable
             accessibilityRole="button"
             onPress={() => setConfirmDeleteOpen(true)}
-            style={({ pressed }) => [styles.deleteButton, pressed && styles.editButtonPressed]}
+            style={({ pressed }) => [
+              styles.deleteButton,
+              pressed && styles.editButtonPressed,
+            ]}
           >
             <Ionicons name="trash-outline" size={19} color={colors.error} />
             <Text style={styles.deleteLabel}>Delete expense</Text>
@@ -444,5 +499,11 @@ const styles = StyleSheet.create({
     color: colors.error,
     fontFamily: fonts.medium,
     fontSize: 12,
+  },
+  paidByInfo: {
+    maxWidth: "55%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
 });
